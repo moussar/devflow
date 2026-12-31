@@ -1,9 +1,13 @@
 import type {
   ClaudeMode,
   ClaudePromptRecipe,
+  CommandFamily,
+  CommandFieldKey,
+  CommandRunStatus,
   DailyTask,
   GitBranchState,
   MyPRReviewState,
+  PRBuildStatus,
   PRChecklist,
   PRReviewStatus,
   TicketPriority,
@@ -25,6 +29,8 @@ export interface Translations {
     bitbucketBreadcrumb: string;
     work: string;
     workBreadcrumb: string;
+    commands: string;
+    commandsBreadcrumb: string;
     notes: string;
     notesBreadcrumb: string;
     claude: string;
@@ -42,12 +48,14 @@ export interface Translations {
     zoomOutAria: string;
     zoomInAria: string;
     zoomResetAria: string;
+    commandPaletteBtn: string;
   };
   headerActions: {
     newTask: string;
     trackTicket: string;
     openPR: string;
     fetchGit: string;
+    openPalette: string;
     newNote: string;
     copyCommand: string;
     exportJson: string;
@@ -82,9 +90,13 @@ export interface Translations {
   ticketPriority: Record<TicketPriority, string>;
   ticketType: Record<TicketType, string>;
   prStatus: Record<PRReviewStatus, string>;
+  prBuildStatus: Record<PRBuildStatus, string>;
   myReviewStates: Record<MyPRReviewState, string>;
   branchStates: Record<GitBranchState, string>;
   jobStatuses: Record<WorkJobStatus, string>;
+  commandFamilies: Record<CommandFamily, string>;
+  commandFieldLabels: Record<CommandFieldKey, string>;
+  commandRunStatuses: Record<CommandRunStatus, string>;
   claudeModes: Record<ClaudeMode, string>;
   claudeModeDefaults: Record<ClaudeMode, string>;
   daily: {
@@ -95,6 +107,14 @@ export interface Translations {
     tilePRsToReview: string;
     tileBranchesNotPushed: string;
     tileFilesToCommit: string;
+    quickLinksLabel: string;
+    quickLinkJiraBoard: string;
+    quickLinkBitbucketRepo: string;
+    quickLinkJenkins: string;
+    quickLinkDevEnv: string;
+    quickLinkOpenFolder: string;
+    quickLinkOpenIde: string;
+    quickLinkToast: (label: string) => string;
     dailyNoteTitle: string;
     dailyNoteDesc: string;
     dailyNoteSavedToast: string;
@@ -190,6 +210,17 @@ export interface Translations {
     movedToast: (key: string, status: string) => string;
     sprintUpdatedToast: (key: string, sprint: string) => string;
     ticketAddedToast: (key: string) => string;
+    colWorkLog: string;
+    startTimerAria: string;
+    stopTimerAria: string;
+    logTimeBtn: string;
+    workLogModalTitle: string;
+    workLogModalSubtitle: (key: string) => string;
+    workLogDurationLabel: string;
+    workLogCommentLabel: string;
+    workLogCommentPlaceholder: string;
+    confirmWorkLogTitle: string;
+    workLogSentToast: (key: string, duration: string) => string;
     me: string;
   };
   bitbucket: {
@@ -228,6 +259,9 @@ export interface Translations {
     checklistHeading: string;
     checklistItems: Record<keyof PRChecklist, string>;
     openInBitbucketAria: (num: number) => string;
+    sinceLastVisitLabel: string;
+    newCommentsBadge: (n: number) => string;
+    newApprovalsBadge: (n: number) => string;
     me: string;
   };
   work: {
@@ -271,6 +305,37 @@ export interface Translations {
     jobStoppedToast: (title: string) => string;
     errorLoadMsg: string;
     selectJobHint: string;
+    affectedTitle: string;
+    affectedSubtitle: (base: string) => string;
+    runAllAffectedBtn: string;
+    affectedFilesLabel: (n: number) => string;
+    affectedEmpty: string;
+    affectedAllStartedToast: (count: number) => string;
+    coverageTitle: string;
+    coverageRefreshBtn: string;
+    coverageRefreshedToast: (lib: string) => string;
+    coverageTopFilesTitle: string;
+    uncoveredLinesLabel: (n: number) => string;
+  };
+  commands: {
+    searchPlaceholder: string;
+    searchAria: string;
+    allFamilies: string;
+    pinnedSectionTitle: string;
+    runBtn: string;
+    lastRunLabel: string;
+    neverRun: string;
+    pinAria: string;
+    unpinAria: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    errorLoadMsg: string;
+    commandStartedToast: (name: string) => string;
+    paletteTitle: string;
+    palettePlaceholder: string;
+    paletteEmpty: string;
+    paletteHint: string;
+    paletteShortcut: string;
   };
   notes: {
     handoffGroup: string;
@@ -404,6 +469,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       bitbucketBreadcrumb: 'Pull requests',
       work: 'Travail',
       workBreadcrumb: 'Travail',
+      commands: 'Commandes',
+      commandsBreadcrumb: 'Commandes',
       notes: 'Notes',
       notesBreadcrumb: 'Notes',
       claude: 'Claude Code',
@@ -421,12 +488,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       zoomOutAria: 'Réduire le zoom',
       zoomInAria: 'Augmenter le zoom',
       zoomResetAria: 'Réinitialiser le zoom à 100 %',
+      commandPaletteBtn: 'Palette',
     },
     headerActions: {
       newTask: 'Nouvelle tâche',
       trackTicket: 'Suivre un ticket',
       openPR: 'Ouvrir une pull request',
       fetchGit: 'Fetch',
+      openPalette: 'Palette Ctrl+K',
       newNote: 'Nouvelle note',
       copyCommand: 'Copier la commande',
       exportJson: 'Exporter JSON',
@@ -486,6 +555,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       changes_requested: 'À corriger',
       merged: 'Fusionnée',
     },
+    prBuildStatus: {
+      passing: 'Build OK',
+      failing: 'Build échoué',
+      running: 'Build en cours',
+      unknown: 'Build inconnu',
+    },
     myReviewStates: {
       to_review: 'À reviewer',
       approved_by_me: 'Approuvée par moi',
@@ -502,6 +577,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       passed: 'Réussi',
       failed: 'Échec',
       stopped: 'Arrêté',
+    },
+    commandFamilies: {
+      build: 'Build',
+      test: 'Test',
+      run: 'Run',
+      git: 'Git',
+      clean: 'Clean',
+      release: 'Release',
+    },
+    commandFieldLabels: {
+      library: 'Librairie',
+      testFile: 'Fichier de test',
+      version: 'Version',
+      branch: 'Branche',
+    },
+    commandRunStatuses: {
+      passed: 'Réussi',
+      failed: 'Échec',
+      running: 'En cours',
     },
     claudeModes: {
       implement: 'Implémenter',
@@ -530,6 +624,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       tilePRsToReview: 'PRs à reviewer',
       tileBranchesNotPushed: 'Branches non poussées',
       tileFilesToCommit: 'Fichiers à commiter',
+      quickLinksLabel: 'Liens rapides',
+      quickLinkJiraBoard: 'Board Jira',
+      quickLinkBitbucketRepo: 'Dépôt Bitbucket',
+      quickLinkJenkins: 'Jenkins',
+      quickLinkDevEnv: 'Environnement DEV',
+      quickLinkOpenFolder: 'Ouvrir le dossier projet',
+      quickLinkOpenIde: "Ouvrir dans l'IDE",
+      quickLinkToast: (label) => `Ouverture : ${label}`,
       dailyNoteTitle: 'Note du jour',
       dailyNoteDesc: 'Texte prêt pour votre standup (Hier / Aujourd’hui / Bloqueurs), modifiable et sauvegardable.',
       dailyNoteSavedToast: 'Note du jour enregistrée.',
@@ -625,6 +727,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       movedToast: (key, status) => `Ticket ${key} déplacé vers « ${status} ».`,
       sprintUpdatedToast: (key, sprint) => `Ticket ${key} assigné à ${sprint}.`,
       ticketAddedToast: (key) => `Ticket ${key} ajouté.`,
+      colWorkLog: 'Temps du jour',
+      startTimerAria: 'Démarrer le chrono',
+      stopTimerAria: 'Arrêter le chrono',
+      logTimeBtn: 'Logger',
+      workLogModalTitle: 'Envoyer le temps sur Jira',
+      workLogModalSubtitle: (key) => `Temps enregistré aujourd’hui sur ${key}.`,
+      workLogDurationLabel: 'Durée (ex. 1h 30m ou 45m)',
+      workLogCommentLabel: 'Commentaire (optionnel)',
+      workLogCommentPlaceholder: 'Implémentation, revue de code, tests unitaires...',
+      confirmWorkLogTitle: 'Confirmer le work log Jira',
+      workLogSentToast: (key, duration) => `Temps (${duration}) envoyé sur ${key}.`,
       me: 'Moi',
     },
     bitbucket: {
@@ -668,6 +781,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         readability: 'Lisibilité, nommage et découpage propres',
       },
       openInBitbucketAria: (num) => `Ouvrir PR #${num} sur Bitbucket`,
+      sinceLastVisitLabel: 'Depuis votre dernière visite',
+      newCommentsBadge: (n) => `+${n} comm.`,
+      newApprovalsBadge: (n) => `+${n} approb.`,
       me: 'Moi',
     },
     work: {
@@ -712,6 +828,37 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       jobStoppedToast: (title) => `Job arrêté : ${title}`,
       errorLoadMsg: 'Impossible de charger l’état Git local.',
       selectJobHint: 'Sélectionnez un job pour afficher sa console.',
+      affectedTitle: 'Librairies affectées',
+      affectedSubtitle: (base) => `Modifiées sur votre branche par rapport à ${base}.`,
+      runAllAffectedBtn: 'Tout lancer pour les affectées',
+      affectedFilesLabel: (n) => `${n} fichiers`,
+      affectedEmpty: 'Aucune librairie modifiée par rapport à la branche release.',
+      affectedAllStartedToast: (count) => `Vérifications lancées pour ${count} librairies affectées.`,
+      coverageTitle: 'Couverture de tests',
+      coverageRefreshBtn: 'Actualiser',
+      coverageRefreshedToast: (lib) => `Couverture actualisée pour ${lib}.`,
+      coverageTopFilesTitle: 'Top 5 des fichiers avec le plus de lignes non couvertes',
+      uncoveredLinesLabel: (n) => `${n} lignes non couvertes`,
+    },
+    commands: {
+      searchPlaceholder: 'Rechercher une commande, famille ou mot-clé...',
+      searchAria: 'Rechercher des commandes',
+      allFamilies: 'Toutes',
+      pinnedSectionTitle: 'Commandes épinglées',
+      runBtn: 'Lancer',
+      lastRunLabel: 'Dernier run',
+      neverRun: 'Jamais lancé',
+      pinAria: 'Épingler en favori',
+      unpinAria: 'Retirer des favoris',
+      emptyTitle: 'Aucune commande trouvée.',
+      emptyDesc: 'Essayez un autre mot-clé ou changez de famille.',
+      errorLoadMsg: 'Impossible de charger le catalogue de commandes.',
+      commandStartedToast: (name) => `Commande lancée : ${name}`,
+      paletteTitle: 'Palette de commandes',
+      palettePlaceholder: 'Tapez pour trouver et lancer une commande...',
+      paletteEmpty: 'Aucune commande correspondante.',
+      paletteHint: 'Entrée pour lancer · Échap pour fermer',
+      paletteShortcut: 'Ctrl+K',
     },
     notes: {
       handoffGroup: 'Notes de passation',
@@ -850,6 +997,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       bitbucketBreadcrumb: 'Pull requests',
       work: 'Work',
       workBreadcrumb: 'Work',
+      commands: 'Commands',
+      commandsBreadcrumb: 'Commands',
       notes: 'Notes',
       notesBreadcrumb: 'Notes',
       claude: 'Claude Code',
@@ -867,12 +1016,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       zoomOutAria: 'Zoom out',
       zoomInAria: 'Zoom in',
       zoomResetAria: 'Reset zoom to 100%',
+      commandPaletteBtn: 'Palette',
     },
     headerActions: {
       newTask: 'New task',
       trackTicket: 'Track ticket',
       openPR: 'Open a pull request',
       fetchGit: 'Fetch',
+      openPalette: 'Command palette',
       newNote: 'New note',
       copyCommand: 'Copy command',
       exportJson: 'Export JSON',
@@ -932,6 +1083,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       changes_requested: 'Needs work',
       merged: 'Merged',
     },
+    prBuildStatus: {
+      passing: 'Passing',
+      failing: 'Failing',
+      running: 'Running',
+      unknown: 'Unknown',
+    },
     myReviewStates: {
       to_review: 'To review',
       approved_by_me: 'Approved by me',
@@ -948,6 +1105,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       passed: 'Passed',
       failed: 'Failed',
       stopped: 'Stopped',
+    },
+    commandFamilies: {
+      build: 'Build',
+      test: 'Test',
+      run: 'Run',
+      git: 'Git',
+      clean: 'Clean',
+      release: 'Release',
+    },
+    commandFieldLabels: {
+      library: 'Library',
+      testFile: 'Test file',
+      version: 'Version',
+      branch: 'Branch',
+    },
+    commandRunStatuses: {
+      passed: 'Passed',
+      failed: 'Failed',
+      running: 'Running',
     },
     claudeModes: {
       implement: 'Implement',
@@ -976,6 +1152,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       tilePRsToReview: 'Pull requests to review',
       tileBranchesNotPushed: 'Branches not pushed',
       tileFilesToCommit: 'Files to commit',
+      quickLinksLabel: 'Quick links',
+      quickLinkJiraBoard: 'Jira board',
+      quickLinkBitbucketRepo: 'Bitbucket repo',
+      quickLinkJenkins: 'Jenkins',
+      quickLinkDevEnv: 'DEV environment',
+      quickLinkOpenFolder: 'Open project folder',
+      quickLinkOpenIde: 'Open in IDE',
+      quickLinkToast: (label) => `Opening ${label}...`,
       dailyNoteTitle: 'Daily note',
       dailyNoteDesc: 'Ready-made Yesterday / Today / Blockers note you can edit, copy, and save.',
       dailyNoteSavedToast: 'Daily note saved.',
@@ -1071,6 +1255,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       movedToast: (key, status) => `Ticket ${key} moved to "${status}".`,
       sprintUpdatedToast: (key, sprint) => `Ticket ${key} added to ${sprint}.`,
       ticketAddedToast: (key) => `Ticket ${key} added.`,
+      colWorkLog: 'Time today',
+      startTimerAria: 'Start timer',
+      stopTimerAria: 'Stop timer',
+      logTimeBtn: 'Log',
+      workLogModalTitle: 'Send work log to Jira',
+      workLogModalSubtitle: (key) => `Log today’s tracked time for ${key}.`,
+      workLogDurationLabel: 'Duration (e.g. 1h 30m or 45m)',
+      workLogCommentLabel: 'Work log comment (optional)',
+      workLogCommentPlaceholder: 'Implementation, code review, unit tests...',
+      confirmWorkLogTitle: 'Confirm Jira work log',
+      workLogSentToast: (key, duration) => `Logged ${duration} to ${key} in Jira.`,
       me: 'Me',
     },
     bitbucket: {
@@ -1114,6 +1309,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         readability: 'Clean naming, structure, and readability',
       },
       openInBitbucketAria: (num) => `Open PR #${num} in Bitbucket`,
+      sinceLastVisitLabel: 'Changed since last visit',
+      newCommentsBadge: (n) => `+${n} new comments`,
+      newApprovalsBadge: (n) => `+${n} new approvals`,
       me: 'Me',
     },
     work: {
@@ -1158,6 +1356,37 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       jobStoppedToast: (title) => `Stopped job: ${title}`,
       errorLoadMsg: 'Unable to load local Git status.',
       selectJobHint: 'Select a job to view its console output.',
+      affectedTitle: 'Affected',
+      affectedSubtitle: (base) => `Libraries changed on your branch compared with ${base}.`,
+      runAllAffectedBtn: 'Run all for affected',
+      affectedFilesLabel: (n) => `${n} files`,
+      affectedEmpty: 'No libraries changed compared with the release branch.',
+      affectedAllStartedToast: (count) => `Started checks for ${count} affected libraries.`,
+      coverageTitle: 'Coverage',
+      coverageRefreshBtn: 'Refresh',
+      coverageRefreshedToast: (lib) => `Coverage refreshed for ${lib}.`,
+      coverageTopFilesTitle: 'Top 5 files with the most uncovered lines',
+      uncoveredLinesLabel: (n) => `${n} uncovered lines`,
+    },
+    commands: {
+      searchPlaceholder: 'Search commands by name, family, or CLI text...',
+      searchAria: 'Search commands',
+      allFamilies: 'All',
+      pinnedSectionTitle: 'Pinned favourites',
+      runBtn: 'Run',
+      lastRunLabel: 'Last run',
+      neverRun: 'Never run',
+      pinAria: 'Pin favourite command',
+      unpinAria: 'Unpin favourite command',
+      emptyTitle: 'No commands found.',
+      emptyDesc: 'Try a different search term or switch family.',
+      errorLoadMsg: 'Unable to load commands list.',
+      commandStartedToast: (name) => `Started command: ${name}`,
+      paletteTitle: 'Command palette',
+      palettePlaceholder: 'Type to find and run a command...',
+      paletteEmpty: 'No matching commands.',
+      paletteHint: 'Enter to run · Esc to close',
+      paletteShortcut: 'Ctrl+K',
     },
     notes: {
       handoffGroup: 'Hand-off notes',

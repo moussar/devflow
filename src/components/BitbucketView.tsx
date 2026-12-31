@@ -20,6 +20,7 @@ import type {
   MyPRReviewState,
   OpenPRDraft,
   PendingConfirmation,
+  PRBuildStatus,
 } from '../types';
 import { formatRelativeDate, isSafeExternalUrl } from '../lib/storage';
 import { TRANSLATIONS, type Language } from '../lib/i18n';
@@ -42,6 +43,20 @@ const MY_REVIEW_PILL_STYLE: Record<MyPRReviewState, string> = {
   to_review: 'bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300',
   approved_by_me: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300',
   needs_work: 'bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300',
+};
+
+const BUILD_STATUS_PILL_STYLE: Record<PRBuildStatus, string> = {
+  passing: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300',
+  failing: 'bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300',
+  running: 'bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300',
+  unknown: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
+};
+
+const BUILD_STATUS_DOT_STYLE: Record<PRBuildStatus, string> = {
+  passing: 'bg-emerald-500',
+  failing: 'bg-red-500',
+  running: 'bg-blue-500 animate-pulse',
+  unknown: 'bg-slate-400',
 };
 
 function getApprovalPillStyle(pr: BitbucketPR): string {
@@ -211,11 +226,35 @@ export function BitbucketView({
             <h3 className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
               {pr.title}
             </h3>
+            {/* Build status pill (passing / failing / running) */}
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 ${BUILD_STATUS_PILL_STYLE[pr.buildStatus]}`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${BUILD_STATUS_DOT_STYLE[pr.buildStatus]}`} />
+              {t.prBuildStatus[pr.buildStatus]}
+            </span>
             {showReviewerPill && (
               <span
                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 ${MY_REVIEW_PILL_STYLE[myState]}`}
               >
                 {t.myReviewStates[myState]}
+              </span>
+            )}
+            {/* What changed since last visit badge */}
+            {((pr.newCommentsCount ?? 0) > 0 || (pr.newApprovalsCount ?? 0) > 0) && (
+              <span
+                title={b.sinceLastVisitLabel}
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 whitespace-nowrap shrink-0"
+              >
+                {(pr.newCommentsCount ?? 0) > 0 && (
+                  <span>{b.newCommentsBadge(pr.newCommentsCount!)}</span>
+                )}
+                {(pr.newCommentsCount ?? 0) > 0 && (pr.newApprovalsCount ?? 0) > 0 && (
+                  <span aria-hidden="true">·</span>
+                )}
+                {(pr.newApprovalsCount ?? 0) > 0 && (
+                  <span>{b.newApprovalsBadge(pr.newApprovalsCount!)}</span>
+                )}
               </span>
             )}
           </div>

@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   ChevronDown,
   ChevronRight,
+  Clock,
+  Play,
   RefreshCw,
   Search,
+  Square,
   X,
 } from 'lucide-react';
 import type {
@@ -47,6 +50,19 @@ const STATUS_PILL_STYLE: Record<TicketStatus, string> = {
 
 const ALL_STATUSES: TicketStatus[] = ['todo', 'in_progress', 'in_review', 'done'];
 
+function formatWorkLogSeconds(totalSeconds: number, showSeconds = false): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (showSeconds) {
+    if (hours > 0) return `${hours}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+    return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  }
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${mins}m`;
+}
+
 export function JiraView({
   lang,
   sprints,
@@ -73,11 +89,64 @@ export function JiraView({
   const [doneExpanded, setDoneExpanded] = useState(false);
   const [viewState, setViewState] = useState<'normal' | 'loading' | 'empty' | 'error'>('normal');
 
-  // Popups: Move ticket & Add to sprint
+  // Popups: Move ticket, Add to sprint, and Work log
   const [moveTarget, setMoveTarget] = useState<JiraTicket | null>(null);
   const [moveStatus, setMoveStatus] = useState<TicketStatus>('in_progress');
   const [sprintTarget, setSprintTarget] = useState<JiraTicket | null>(null);
   const [chosenSprint, setChosenSprint] = useState<string>(sprints[0]?.name || '');
+  const [workLogTarget, setWorkLogTarget] = useState<JiraTicket | null>(null);
+  const [workLogDuration, setWorkLogDuration] = useState('30m');
+  const [workLogComment, setWorkLogComment] = useState('');
+
+  // Live per-ticket work log timer
+  const [runningTimerTicketId, setRunningTimerTicketId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!runningTimerTicketId) return;
+    const interval = window.setInterval(() => {
+      const target = tickets.find((item) => item.id === runningTimerTicketId);
+      if (!target) return;
+      onUpdateTicket(runningTimerTicketId, {
+        loggedSecondsToday: (target.loggedSecondsToday || 0) + 1,
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [runningTimerTicketId, tickets, onUpdateTicket]);
+
+  const handleToggleTicketTimer = (ticketId: string) => {
+    setRunningTimerTicketId((prev) => (prev === ticketId ? null : ticketId));
+  };
+
+  const openWorkLogModal = (ticket: JiraTicket) => {
+    if (runningTimerTicketId === ticket.id) {
+      setRunningTimerTicketId(null);
+    }
+    const secs = ticket.loggedSecondsToday || 0;
+    setWorkLogDuration(secs >= 60 ? formatWorkLogSeconds(secs) : '15m');
+    setWorkLogComment('');
+    setWorkLogTarget(ticket);
+  };
+
+  const handleProceedWorkLogConfirm = () => {
+    if (!workLogTarget || !workLogDuration.trim()) return;
+    const target = workLogTarget;
+    const duration = workLogDuration.trim();
+    const comment = workLogComment.trim();
+    setWorkLogTarget(null);
+
+    onRequestConfirm({
+      title: j.confirmWorkLogTitle,
+      summaryLines: [
+        { label: j.colKey, value: `${target.key} — ${target.title}` },
+        { label: j.colWorkLog, value: duration },
+        ...(comment ? [{ label: j.workLogCommentLabel, value: comment }] : []),
+      ],
+      onConfirm: () => {
+        onUpdateTicket(target.id, { updatedAt: new Date().toISOString() });
+        onNotify('success', j.workLogSentToast(target.key, duration));
+      },
+    });
+  };
 
   // Add ticket inline form
   const [key, setKey] = useState('');
@@ -519,11 +588,15 @@ export function JiraView({
                   <th className="py-2.5 px-4 whitespace-nowrap">{j.colStatus}</th>
                   <th className="py-2.5 px-4 whitespace-nowrap">{j.colSprint}</th>
                   <th className="py-2.5 px-4 whitespace-nowrap">{j.colUpdated}</th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">{j.colWorkLog}</th>
                   <th className="py-2.5 px-4 text-right whitespace-nowrap">{j.colActions}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
-                {shownActiveTickets.map((ticket) => (
+                {shownActiveTickets.map((ticket) => {
+                  const isTimerActive = runningTimerTicketId === ticket.id;
+                  const loggedSecs = ticket.loggedSecondsToday || 0;
+                  return (
                   <tr
                     key={ticket.id}
                     className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
@@ -552,6 +625,39 @@ export function JiraView({
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
                       {formatRelativeDate(ticket.updatedAt, lang)}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTicketTimer(ticket.id)}
+                          aria-label={isTimerActive ? j.stopTimerAria : j.startTimerAria}
+                          className={`p-1 rounded border transition-colors ${
+                            isTimerActive
+                              ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          {isTimerActive ? (
+                            <Square className="w-3 h-3 fill-current" />
+                          ) : (
+                            <Play className="w-3 h-3" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openWorkLogModal(ticket)}
+                          title={j.workLogModalTitle}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-xs tabular-nums transition-colors ${
+                            isTimerActive
+                              ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold'
+                              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <Clock className="w-3 h-3 text-slate-400" />
+                          {formatWorkLogSeconds(loggedSecs, isTimerActive)}
+                        </button>
+                      </div>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap text-right">
                       <div className="inline-flex items-center gap-1.5">
@@ -586,7 +692,8 @@ export function JiraView({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -823,6 +930,85 @@ export function JiraView({
                 type="button"
                 onClick={handleProceedSprintConfirm}
                 className="px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md"
+              >
+                {j.continueToConfirm}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Send Work Log to Jira Popup */}
+      {workLogTarget && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/50"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="worklog-ticket-title"
+        >
+          <div className="w-full max-w-md rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h2
+                  id="worklog-ticket-title"
+                  className="text-sm font-semibold text-slate-900 dark:text-slate-50"
+                >
+                  {j.workLogModalTitle}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {j.workLogModalSubtitle(workLogTarget.key)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWorkLogTarget(null)}
+                aria-label={cm.close}
+                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  {j.workLogDurationLabel}
+                </label>
+                <input
+                  type="text"
+                  value={workLogDuration}
+                  onChange={(e) => setWorkLogDuration(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  {j.workLogCommentLabel}
+                </label>
+                <textarea
+                  rows={3}
+                  value={workLogComment}
+                  onChange={(e) => setWorkLogComment(e.target.value)}
+                  placeholder={j.workLogCommentPlaceholder}
+                  className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 bg-slate-50/70 dark:bg-slate-950/40">
+              <button
+                type="button"
+                onClick={() => setWorkLogTarget(null)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-md"
+              >
+                {cm.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={handleProceedWorkLogConfirm}
+                disabled={!workLogDuration.trim()}
+                className="px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md disabled:opacity-50"
               >
                 {j.continueToConfirm}
               </button>

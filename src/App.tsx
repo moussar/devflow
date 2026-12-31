@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   CalendarCheck2,
+  Command,
   Copy,
   FileText,
   GitBranch,
@@ -24,6 +25,7 @@ import type {
   ClaudePromptRecipe,
   ClaudeSessionLog,
   DailyTask,
+  DevCommandItem,
   IntegrationStatus,
   JiraSprint,
   JiraTicket,
@@ -33,10 +35,12 @@ import type {
   PendingConfirmation,
   StandupNotes,
   ToastItem,
+  WorkJob,
   WorkState,
 } from './types';
 import { getTodayKey, storage } from './lib/storage';
 import {
+  INITIAL_COMMANDS,
   INITIAL_NOTES,
   INITIAL_PRS,
   INITIAL_SPRINTS,
@@ -50,10 +54,12 @@ import { DailyView } from './components/DailyView';
 import { JiraView } from './components/JiraView';
 import { BitbucketView } from './components/BitbucketView';
 import { WorkView } from './components/WorkView';
+import { CommandsView } from './components/CommandsView';
 import { NotesView } from './components/NotesView';
 import { ClaudeCodeView } from './components/ClaudeCodeView';
 import { SettingsView } from './components/SettingsView';
 import { ConfirmSendModal, OpenPRModal, ToastStack } from './components/ConfirmAndModals';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
 
 const DEFAULT_RECIPE_IDS = new Set([
   'recipe-plan-ticket',
@@ -75,6 +81,7 @@ export default function App() {
   const [tickets, setTickets] = useState<JiraTicket[]>(() => storage.getTickets());
   const [prs, setPRs] = useState<BitbucketPR[]>(() => storage.getPRs());
   const [workState, setWorkState] = useState<WorkState>(() => storage.getWorkState());
+  const [commands, setCommands] = useState<DevCommandItem[]>(() => storage.getCommands());
   const [notes, setNotes] = useState<NoteFile[]>(() => storage.getNotes());
   const [recipes, setRecipes] = useState<ClaudePromptRecipe[]>(() =>
     storage.getRecipes(storage.getLanguage())
@@ -86,6 +93,7 @@ export default function App() {
   const [fetchSignal, setFetchSignal] = useState(0);
   const [newNoteSignal, setNewNoteSignal] = useState(0);
   const [claudeCopySignal, setClaudeCopySignal] = useState(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   const [claudeLaunchTarget, setClaudeLaunchTarget] = useState<ClaudeLaunchTarget | null>(null);
   const [workStartTicket, setWorkStartTicket] = useState<JiraTicket | null>(null);
@@ -162,9 +170,21 @@ export default function App() {
   useEffect(() => storage.saveTickets(tickets), [tickets]);
   useEffect(() => storage.savePRs(prs), [prs]);
   useEffect(() => storage.saveWorkState(workState), [workState]);
+  useEffect(() => storage.saveCommands(commands), [commands]);
   useEffect(() => storage.saveNotes(notes), [notes]);
   useEffect(() => storage.saveRecipes(recipes), [recipes]);
   useEffect(() => storage.saveSessions(sessions), [sessions]);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
 
   const fetchIntegrationStatus = useCallback(async () => {
     setCheckingStatus(true);
@@ -460,6 +480,66 @@ export default function App() {
     setSessions((prev) => prev.filter((s) => s.id !== id));
   };
 
+  const handleTogglePinCommand = (id: string) => {
+    setCommands((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, pinned: !item.pinned } : item))
+    );
+  };
+
+  const handleRunCommand = useCallback(
+    (cmd: DevCommandItem, resolvedCommand: string) => {
+      const startedAt = new Date().toISOString();
+      const jobId = `job-cmd-${crypto.randomUUID()}`;
+      const newJob: WorkJob = {
+        id: jobId,
+        title: cmd.name,
+        command: resolvedCommand,
+        status: 'running',
+        startedAt,
+        durationLabel: '0.1s',
+        output: [`$ ${resolvedCommand}`, `Running ${cmd.name}...`],
+      };
+
+      setCommands((prev) =>
+        prev.map((item) =>
+          item.id === cmd.id
+            ? { ...item, lastRunStatus: 'running', lastRunAt: startedAt }
+            : item
+        )
+      );
+      setWorkState((prev) => ({
+        ...prev,
+        jobs: [newJob, ...prev.jobs].slice(0, 20),
+      }));
+      notify('success', TRANSLATIONS[lang].commands.commandStartedToast(cmd.name));
+
+      window.setTimeout(() => {
+        const finishedAt = new Date().toISOString();
+        setCommands((prev) =>
+          prev.map((item) =>
+            item.id === cmd.id
+              ? { ...item, lastRunStatus: 'passed', lastRunAt: finishedAt }
+              : item
+          )
+        );
+        setWorkState((prev) => ({
+          ...prev,
+          jobs: prev.jobs.map((j) =>
+            j.id === jobId && j.status === 'running'
+              ? {
+                  ...j,
+                  status: 'passed',
+                  durationLabel: '1.6s',
+                  output: [...j.output, `${cmd.name} completed cleanly (exit code 0).`],
+                }
+              : j
+          ),
+        }));
+      }, 1600);
+    },
+    [lang, notify]
+  );
+
   const handleExportWorkspace = () => {
     const payload = {
       version: 2,
@@ -470,6 +550,7 @@ export default function App() {
       tickets,
       prs,
       workState,
+      commands,
       notes,
       recipes,
       sessions,
@@ -501,6 +582,7 @@ export default function App() {
       if (parsed.workState && typeof parsed.workState === 'object') {
         setWorkState(parsed.workState as WorkState);
       }
+      if (Array.isArray(parsed.commands)) setCommands(parsed.commands as DevCommandItem[]);
       if (Array.isArray(parsed.notes)) setNotes(parsed.notes as NoteFile[]);
       if (Array.isArray(parsed.recipes)) setRecipes(parsed.recipes as ClaudePromptRecipe[]);
       if (Array.isArray(parsed.sessions)) setSessions(parsed.sessions as ClaudeSessionLog[]);
@@ -517,6 +599,7 @@ export default function App() {
     setTickets(INITIAL_TICKETS);
     setPRs(INITIAL_PRS);
     setWorkState(INITIAL_WORK_STATE);
+    setCommands(INITIAL_COMMANDS);
     setNotes(INITIAL_NOTES);
     setSelectedNoteId(INITIAL_NOTES[0]?.id || '');
     setRecipes(getDefaultRecipes(lang));
@@ -538,6 +621,12 @@ export default function App() {
       icon: GitPullRequest,
     },
     { id: 'work', label: t.nav.work, breadcrumb: t.nav.workBreadcrumb, icon: GitBranch },
+    {
+      id: 'commands',
+      label: t.nav.commands,
+      breadcrumb: t.nav.commandsBreadcrumb,
+      icon: Command,
+    },
     { id: 'notes', label: t.nav.notes, breadcrumb: t.nav.notesBreadcrumb, icon: FileText },
     { id: 'claude', label: t.nav.claude, breadcrumb: t.nav.claudeBreadcrumb, icon: Terminal },
     {
@@ -604,6 +693,17 @@ export default function App() {
             {t.headerActions.fetchGit}
           </button>
         );
+      case 'commands':
+        return (
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Command className="w-3.5 h-3.5" />
+            {t.headerActions.openPalette}
+          </button>
+        );
       case 'notes':
         return (
           <button
@@ -666,6 +766,8 @@ export default function App() {
               ? pendingReviewsCount
               : item.id === 'work'
               ? notPushedCount
+              : item.id === 'commands'
+              ? commands.filter((c) => c.pinned).length
               : item.id === 'notes'
               ? notes.length
               : null;
@@ -836,7 +938,20 @@ export default function App() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            {section !== 'commands' && (
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+              >
+                <Command className="w-3.5 h-3.5 text-slate-400" />
+                <span>{t.nav.commandPaletteBtn}</span>
+                <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500">
+                  Ctrl+K
+                </kbd>
+              </button>
+            )}
             {renderPrimaryHeaderAction()}
           </div>
         </header>
@@ -910,6 +1025,17 @@ export default function App() {
             />
           )}
 
+          {section === 'commands' && (
+            <CommandsView
+              lang={lang}
+              commands={commands}
+              availableBranches={workState.branches.map((b) => b.name)}
+              onTogglePin={handleTogglePinCommand}
+              onRunCommand={handleRunCommand}
+              onOpenPalette={() => setPaletteOpen(true)}
+            />
+          )}
+
           {section === 'notes' && (
             <NotesView
               lang={lang}
@@ -971,6 +1097,15 @@ export default function App() {
         availableBranches={workState.branches.map((b) => b.name)}
         onClose={() => setOpenPRModalOpen(false)}
         onSubmitPR={handleSubmitNewPR}
+      />
+
+      {/* Global Ctrl+K Command Palette */}
+      <CommandPaletteModal
+        lang={lang}
+        open={paletteOpen}
+        commands={commands}
+        onClose={() => setPaletteOpen(false)}
+        onRunCommand={handleRunCommand}
       />
 
       {/* Toast Notifications */}

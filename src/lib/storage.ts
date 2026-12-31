@@ -3,6 +3,7 @@ import type {
   ClaudePromptRecipe,
   ClaudeSessionLog,
   DailyTask,
+  DevCommandItem,
   JiraSprint,
   JiraTicket,
   NoteFile,
@@ -11,6 +12,9 @@ import type {
 } from '../types';
 import { getDefaultRecipes, TRANSLATIONS, type Language } from './i18n';
 import {
+  INITIAL_AFFECTED_LIBRARIES,
+  INITIAL_COMMANDS,
+  INITIAL_COVERAGE_BY_LIBRARY,
   INITIAL_NOTES,
   INITIAL_PRS,
   INITIAL_SPRINTS,
@@ -27,6 +31,7 @@ const KEYS = {
   tickets: 'devflow_jira_tickets_v2',
   prs: 'devflow_bitbucket_prs_v2',
   work: 'devflow_work_state_v2',
+  commands: 'devflow_commands_v1',
   notes: 'devflow_notes_files_v2',
   recipes: 'devflow_claude_recipes_v1',
   sessions: 'devflow_claude_sessions_v1',
@@ -116,8 +121,25 @@ export const storage = {
   getPRs: (): BitbucketPR[] => loadJSON<BitbucketPR[]>(KEYS.prs, INITIAL_PRS),
   savePRs: (prs: BitbucketPR[]) => saveJSON(KEYS.prs, prs),
 
-  getWorkState: (): WorkState => loadJSON<WorkState>(KEYS.work, INITIAL_WORK_STATE),
+  getWorkState: (): WorkState => {
+    const loaded = loadJSON<WorkState>(KEYS.work, INITIAL_WORK_STATE);
+    return {
+      ...INITIAL_WORK_STATE,
+      ...loaded,
+      affectedLibraries:
+        loaded.affectedLibraries && loaded.affectedLibraries.length > 0
+          ? loaded.affectedLibraries
+          : INITIAL_AFFECTED_LIBRARIES,
+      coverageByLibrary:
+        loaded.coverageByLibrary && Object.keys(loaded.coverageByLibrary).length > 0
+          ? loaded.coverageByLibrary
+          : INITIAL_COVERAGE_BY_LIBRARY,
+    };
+  },
   saveWorkState: (work: WorkState) => saveJSON(KEYS.work, work),
+
+  getCommands: (): DevCommandItem[] => loadJSON<DevCommandItem[]>(KEYS.commands, INITIAL_COMMANDS),
+  saveCommands: (commands: DevCommandItem[]) => saveJSON(KEYS.commands, commands),
 
   getNotes: (): NoteFile[] => loadJSON<NoteFile[]>(KEYS.notes, INITIAL_NOTES),
   saveNotes: (notes: NoteFile[]) => saveJSON(KEYS.notes, notes),

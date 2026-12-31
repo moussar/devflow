@@ -3,6 +3,7 @@ export type NavSection =
   | 'jira'
   | 'bitbucket'
   | 'work'
+  | 'commands'
   | 'notes'
   | 'claude'
   | 'settings';
@@ -34,6 +35,7 @@ export interface JiraTicket {
   assignee: string;
   updatedAt: string;
   doneAt?: string;
+  loggedSecondsToday?: number;
   notes: string;
   source: 'local' | 'jira';
 }
@@ -68,6 +70,8 @@ export interface BitbucketPR {
   approvalsCount: number;
   approvalsRequired: number;
   waitingTooLong?: boolean;
+  newCommentsCount?: number;
+  newApprovalsCount?: number;
   ticketKey?: string;
   url: string;
   updatedAt: string;
@@ -119,6 +123,25 @@ export interface WorkJob {
   output: string[];
 }
 
+export interface AffectedLibrary {
+  name: string;
+  filesChanged: number;
+  baseBranch: string;
+}
+
+export interface CoverageFileRow {
+  path: string;
+  uncoveredLines: number;
+  coveragePct: number;
+}
+
+export interface LibraryCoverage {
+  library: string;
+  coveragePct: number;
+  updatedAt: string;
+  topUncovered: CoverageFileRow[];
+}
+
 export interface WorkState {
   currentBranch: string;
   lastUpdatedAt: string;
@@ -127,6 +150,25 @@ export interface WorkState {
   localAppVersion: string;
   localAppRunning: boolean;
   jobs: WorkJob[];
+  affectedLibraries?: AffectedLibrary[];
+  coverageByLibrary?: Record<string, LibraryCoverage>;
+}
+
+export type CommandFamily = 'build' | 'test' | 'run' | 'git' | 'clean' | 'release';
+export type CommandFieldKey = 'library' | 'testFile' | 'version' | 'branch';
+export type CommandRunStatus = 'passed' | 'failed' | 'running';
+
+export interface DevCommandItem {
+  id: string;
+  name: string;
+  description: string;
+  family: CommandFamily;
+  commandTemplate: string;
+  fields: CommandFieldKey[];
+  defaultValues?: Partial<Record<CommandFieldKey, string>>;
+  pinned: boolean;
+  lastRunStatus?: CommandRunStatus;
+  lastRunAt?: string;
 }
 
 export interface NoteFile {

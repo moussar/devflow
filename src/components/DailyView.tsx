@@ -4,12 +4,18 @@ import {
   Check,
   CheckCircle2,
   Circle,
+  Code2,
   Copy,
+  FolderOpen,
+  GitBranch,
+  Globe,
+  KanbanSquare,
   Pause,
   Play,
   Plus,
   RotateCcw,
   Save,
+  Server,
   Terminal,
   Trash2,
 } from 'lucide-react';
@@ -184,8 +190,35 @@ export function DailyView({
   const formattedSeconds = String(secondsLeft % 60).padStart(2, '0');
   const progressRatio = 1 - secondsLeft / (presetMinutes * 60);
 
+  const quickLinks = [
+    { label: d.quickLinkJiraBoard, icon: KanbanSquare },
+    { label: d.quickLinkBitbucketRepo, icon: GitBranch },
+    { label: d.quickLinkJenkins, icon: Server },
+    { label: d.quickLinkDevEnv, icon: Globe },
+    { label: d.quickLinkOpenFolder, icon: FolderOpen },
+    { label: d.quickLinkOpenIde, icon: Code2 },
+  ];
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      {/* Quick links bar (top of Home) */}
+      <section aria-label={d.quickLinksLabel} className="flex flex-wrap items-center gap-2">
+        {quickLinks.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => onNotify('success', d.quickLinkToast(item.label))}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Icon className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+              {item.label}
+            </button>
+          );
+        })}
+      </section>
+
       {/* Row of 6 small number tiles */}
       <section aria-label={d.kpiLabel}>
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden">
