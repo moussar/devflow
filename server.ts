@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import { spawn, type ChildProcess } from 'child_process';
+import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -127,6 +129,134 @@ function slugifyBranch(key: string, summary: string, type: string): string {
   return `${prefix}/${key}-${cleanSummary || 'work'}`;
 }
 
+const SESSION_ID_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_-]{3,127}$/;
+const ALLOWED_PERMISSION_MODES = new Set(['plan', 'default', 'acceptEdits']);
+const activeClaudeRuns = new Map<string, ChildProcess>();
+
+function getClaudeWorkspaceDir(): string {
+  const configured = process.env.CLAUDE_WORKSPACE_DIR?.trim();
+  if (configured) {
+    const resolved = path.resolve(configured);
+    try {
+      if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
+        return resolved;
+      }
+    } catch {
+      // fall back to cwd
+    }
+  }
+  return path.resolve(process.cwd());
+}
+
+function listWorkspaceRepos(baseDir: string): string[] {
+  try {
+    const entries = fs.readdirSync(baseDir, { withFileTypes: true });
+    return entries
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          !entry.name.startsWith('.') &&
+          entry.name !== 'node_modules' &&
+          entry.name !== 'dist' &&
+          SLUG_REGEX.test(entry.name)
+      )
+      .map((entry) => entry.name)
+      .sort()
+      .slice(0, 40);
+  } catch {
+    return [];
+  }
+}
+
+function resolveSafeRepoDir(baseDir: string, repoName?: string): string | null {
+  if (!repoName || !repoName.trim()) return baseDir;
+  const clean = repoName.trim();
+  if (!SLUG_REGEX.test(clean) || clean === '.' || clean === '..') return null;
+  const candidate = path.resolve(baseDir, clean);
+  if (!candidate.startsWith(baseDir + path.sep)) return null;
+  try {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+      return candidate;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function isSameOriginRequest(req: Request): boolean {
+  const requestedWith = req.get('x-requested-with');
+  if (requestedWith !== 'DevFlow') return false;
+  const origin = req.get('origin');
+  if (!origin) return true;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const forwardedHost = req.get('x-forwarded-host')?.split(',')[0]?.trim().toLowerCase();
+    const host = (forwardedHost || req.get('host') || '').toLowerCase();
+    return Boolean(host && originHost === host);
+  } catch {
+    return false;
+  }
+}
+
+function checkClaudeCliInstalled(): Promise<{ available: boolean; version: string | null }> {
+  return new Promise((resolve) => {
+    let output = '';
+    let settled = false;
+    const finish = (available: boolean, version: string | null) => {
+      if (settled) return;
+      settled = true;
+      resolve({ available, version });
+    };
+
+    try {
+      const child = spawn('claude', ['--version'], {
+        shell: false,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+
+      const timer = setTimeout(() => {
+        child.kill('SIGTERM');
+        finish(false, null);
+      }, 3000);
+
+      child.stdout.on('data', (chunk: Buffer) => {
+        output += chunk.toString('utf8');
+      });
+      child.stderr.on('data', (chunk: Buffer) => {
+        output += chunk.toString('utf8');
+      });
+      child.on('error', () => {
+        clearTimeout(timer);
+        finish(false, null);
+      });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        const version = output.trim().split('\n')[0]?.slice(0, 80) || null;
+        finish(code === 0, code === 0 ? version : null);
+      });
+    } catch {
+      finish(false, null);
+    }
+  });
+}
+
+function formatToolSummary(name: string, input: unknown): string {
+  if (!input || typeof input !== 'object') return name;
+  const rec = input as Record<string, unknown>;
+  const detail =
+    typeof rec.file_path === 'string'
+      ? rec.file_path
+      : typeof rec.path === 'string'
+      ? rec.path
+      : typeof rec.pattern === 'string'
+      ? rec.pattern
+      : typeof rec.command === 'string'
+      ? rec.command.slice(0, 90)
+      : '';
+  return detail ? `${name}: ${detail}` : name;
+}
+
 async function createApp() {
   const app = express();
   app.disable('x-powered-by');
@@ -234,6 +364,8 @@ async function createApp() {
           rawStatus: fields.status?.name || '',
           priority,
           type,
+          component: 'core',
+          sprint: '',
           branch: slugifyBranch(key, summary, type),
           url: browseUrl,
           assignee: fields.assignee?.displayName || 'Moi',
@@ -362,7 +494,10 @@ async function createApp() {
               reviewStatus,
               buildStatus: 'unknown' as const,
               commentsCount: Number(pr.comment_count || 0),
+              tasksCount: 0,
+              tasksDone: 0,
               approvalsCount: approvedCount,
+              approvalsRequired: 10,
               ticketKey: ticketMatch ? ticketMatch[1] : undefined,
               url: pr.links?.html?.href || '',
               updatedAt: pr.updated_on || new Date().toISOString(),
@@ -389,6 +524,232 @@ async function createApp() {
         error: 'Impossible de joindre Bitbucket Cloud API. Vérifiez votre configuration .env.',
         pullRequests: [],
       });
+    }
+  });
+
+  app.get('/api/claude/status', async (_req: Request, res: Response) => {
+    const workspaceDir = getClaudeWorkspaceDir();
+    const repos = listWorkspaceRepos(workspaceDir);
+    const cli = await checkClaudeCliInstalled();
+
+    res.json({
+      available: cli.available,
+      version: cli.version,
+      workspaceDir,
+      repos,
+    });
+  });
+
+  app.post('/api/claude/stop', (req: Request, res: Response) => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ error: 'Forbidden origin' });
+      return;
+    }
+    const runId = typeof req.body?.runId === 'string' ? req.body.runId : '';
+    const child = activeClaudeRuns.get(runId);
+    if (child) {
+      child.kill('SIGTERM');
+      activeClaudeRuns.delete(runId);
+      res.json({ stopped: true });
+      return;
+    }
+    res.json({ stopped: false });
+  });
+
+  app.post('/api/claude/run', (req: Request, res: Response) => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ error: 'Forbidden origin' });
+      return;
+    }
+
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    if (!prompt || prompt.length > 64000) {
+      res.status(400).json({ error: 'Prompt is required and must be under 64 KB.' });
+      return;
+    }
+
+    if (activeClaudeRuns.size >= 2) {
+      res.status(429).json({ error: 'Another Claude CLI session is already running.' });
+      return;
+    }
+
+    const permissionMode =
+      typeof req.body?.permissionMode === 'string' &&
+      ALLOWED_PERMISSION_MODES.has(req.body.permissionMode)
+        ? req.body.permissionMode
+        : 'plan';
+
+    const rawSessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim() : '';
+    const sessionId = rawSessionId && SESSION_ID_REGEX.test(rawSessionId) ? rawSessionId : '';
+    const continueSession = req.body?.continueSession === true;
+
+    const workspaceDir = getClaudeWorkspaceDir();
+    const repoName = typeof req.body?.repo === 'string' ? req.body.repo : '';
+    const targetDir = resolveSafeRepoDir(workspaceDir, repoName);
+    if (!targetDir) {
+      res.status(400).json({ error: 'Invalid repository directory.' });
+      return;
+    }
+
+    const args: string[] = ['-p', '--output-format', 'stream-json', '--verbose'];
+    if (permissionMode !== 'default') {
+      args.push('--permission-mode', permissionMode);
+    }
+    if (sessionId) {
+      args.push('--resume', sessionId);
+    } else if (continueSession) {
+      args.push('--continue');
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const sendEvent = (event: string, data: unknown) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    const runId = crypto.randomUUID();
+    sendEvent('meta', { runId, cwd: targetDir });
+
+    let child: ChildProcess;
+    try {
+      child = spawn('claude', args, {
+        cwd: targetDir,
+        shell: false,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } catch {
+      sendEvent('error', {
+        code: 'SPAWN_FAILED',
+        message: 'Unable to start the local claude CLI binary.',
+      });
+      res.end();
+      return;
+    }
+
+    activeClaudeRuns.set(runId, child);
+
+    const timeout = setTimeout(() => {
+      sendEvent('error', {
+        code: 'TIMEOUT',
+        message: 'Claude CLI session timed out after 5 minutes.',
+      });
+      child.kill('SIGTERM');
+    }, 5 * 60 * 1000);
+
+    let stdoutBuffer = '';
+    let streamedAssistantText = false;
+
+    const handleJsonLine = (line: string) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      try {
+        const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+
+        if (typeof parsed.session_id === 'string' && SESSION_ID_REGEX.test(parsed.session_id)) {
+          sendEvent('session', { sessionId: parsed.session_id });
+        }
+
+        if (parsed.type === 'content_block_delta') {
+          const delta = parsed.delta as Record<string, unknown> | undefined;
+          if (delta?.type === 'text_delta' && typeof delta.text === 'string') {
+            streamedAssistantText = true;
+            sendEvent('delta', { text: delta.text });
+          }
+          return;
+        }
+
+        if (parsed.type === 'assistant') {
+          const message = parsed.message as { content?: Array<Record<string, unknown>> } | undefined;
+          const blocks = Array.isArray(message?.content) ? message.content : [];
+          for (const block of blocks) {
+            if (block.type === 'text' && typeof block.text === 'string') {
+              streamedAssistantText = true;
+              sendEvent('delta', { text: block.text + '\n' });
+            } else if (block.type === 'tool_use' && typeof block.name === 'string') {
+              sendEvent('tool', {
+                name: block.name,
+                summary: formatToolSummary(block.name, block.input),
+              });
+            }
+          }
+          return;
+        }
+
+        if (parsed.type === 'result') {
+          const resultText = typeof parsed.result === 'string' ? parsed.result : '';
+          if (resultText && !streamedAssistantText) {
+            sendEvent('delta', { text: resultText });
+          }
+          sendEvent('result', {
+            costUsd: typeof parsed.total_cost_usd === 'number' ? parsed.total_cost_usd : null,
+            durationMs: typeof parsed.duration_ms === 'number' ? parsed.duration_ms : null,
+            isError: parsed.is_error === true,
+          });
+          return;
+        }
+      } catch {
+        // Non-JSON plain text line from CLI
+        streamedAssistantText = true;
+        sendEvent('delta', { text: trimmed + '\n' });
+      }
+    };
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+      stdoutBuffer += chunk.toString('utf8');
+      const lines = stdoutBuffer.split('\n');
+      stdoutBuffer = lines.pop() ?? '';
+      for (const line of lines) {
+        handleJsonLine(line);
+      }
+    });
+
+    child.stderr?.on('data', (chunk: Buffer) => {
+      const text = chunk.toString('utf8');
+      if (text.trim()) {
+        sendEvent('stderr', { text });
+      }
+    });
+
+    child.on('error', (err: NodeJS.ErrnoException) => {
+      clearTimeout(timeout);
+      activeClaudeRuns.delete(runId);
+      sendEvent('error', {
+        code: err.code || 'CLI_ERROR',
+        message:
+          err.code === 'ENOENT'
+            ? 'Claude CLI ("claude") is not installed on this server.'
+            : 'Claude CLI process failed to start.',
+      });
+      res.end();
+    });
+
+    child.on('close', (exitCode) => {
+      clearTimeout(timeout);
+      activeClaudeRuns.delete(runId);
+      if (stdoutBuffer.trim()) {
+        handleJsonLine(stdoutBuffer);
+      }
+      sendEvent('done', { exitCode: exitCode ?? 0 });
+      res.end();
+    });
+
+    req.on('close', () => {
+      if (activeClaudeRuns.has(runId)) {
+        child.kill('SIGTERM');
+        activeClaudeRuns.delete(runId);
+      }
+    });
+
+    try {
+      child.stdin?.write(prompt);
+      child.stdin?.end();
+    } catch {
+      // ignore if process exited immediately
     }
   });
 

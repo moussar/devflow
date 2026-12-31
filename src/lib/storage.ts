@@ -3,16 +3,31 @@ import type {
   ClaudePromptRecipe,
   ClaudeSessionLog,
   DailyTask,
+  JiraSprint,
   JiraTicket,
+  NoteFile,
   StandupNotes,
+  WorkState,
 } from '../types';
 import { getDefaultRecipes, TRANSLATIONS, type Language } from './i18n';
+import {
+  INITIAL_NOTES,
+  INITIAL_PRS,
+  INITIAL_SPRINTS,
+  INITIAL_STANDUP,
+  INITIAL_TASKS,
+  INITIAL_TICKETS,
+  INITIAL_WORK_STATE,
+} from './seedData';
 
 const KEYS = {
-  tasks: 'devflow_daily_tasks_v1',
-  standup: 'devflow_standup_v1',
-  tickets: 'devflow_jira_tickets_v1',
-  prs: 'devflow_bitbucket_prs_v1',
+  tasks: 'devflow_daily_tasks_v2',
+  standup: 'devflow_standup_v2',
+  sprints: 'devflow_jira_sprints_v2',
+  tickets: 'devflow_jira_tickets_v2',
+  prs: 'devflow_bitbucket_prs_v2',
+  work: 'devflow_work_state_v2',
+  notes: 'devflow_notes_files_v2',
   recipes: 'devflow_claude_recipes_v1',
   sessions: 'devflow_claude_sessions_v1',
   theme: 'devflow_theme_v1',
@@ -86,23 +101,26 @@ export function saveJSON<T>(key: string, value: T): void {
 }
 
 export const storage = {
-  getTasks: (): DailyTask[] => loadJSON<DailyTask[]>(KEYS.tasks, []),
+  getTasks: (): DailyTask[] => loadJSON<DailyTask[]>(KEYS.tasks, INITIAL_TASKS),
   saveTasks: (tasks: DailyTask[]) => saveJSON(KEYS.tasks, tasks),
 
-  getStandup: (): StandupNotes =>
-    loadJSON<StandupNotes>(KEYS.standup, {
-      date: getTodayKey(),
-      yesterday: '',
-      today: '',
-      blockers: '',
-    }),
+  getStandup: (): StandupNotes => loadJSON<StandupNotes>(KEYS.standup, INITIAL_STANDUP),
   saveStandup: (notes: StandupNotes) => saveJSON(KEYS.standup, notes),
 
-  getTickets: (): JiraTicket[] => loadJSON<JiraTicket[]>(KEYS.tickets, []),
+  getSprints: (): JiraSprint[] => loadJSON<JiraSprint[]>(KEYS.sprints, INITIAL_SPRINTS),
+  saveSprints: (sprints: JiraSprint[]) => saveJSON(KEYS.sprints, sprints),
+
+  getTickets: (): JiraTicket[] => loadJSON<JiraTicket[]>(KEYS.tickets, INITIAL_TICKETS),
   saveTickets: (tickets: JiraTicket[]) => saveJSON(KEYS.tickets, tickets),
 
-  getPRs: (): BitbucketPR[] => loadJSON<BitbucketPR[]>(KEYS.prs, []),
+  getPRs: (): BitbucketPR[] => loadJSON<BitbucketPR[]>(KEYS.prs, INITIAL_PRS),
   savePRs: (prs: BitbucketPR[]) => saveJSON(KEYS.prs, prs),
+
+  getWorkState: (): WorkState => loadJSON<WorkState>(KEYS.work, INITIAL_WORK_STATE),
+  saveWorkState: (work: WorkState) => saveJSON(KEYS.work, work),
+
+  getNotes: (): NoteFile[] => loadJSON<NoteFile[]>(KEYS.notes, INITIAL_NOTES),
+  saveNotes: (notes: NoteFile[]) => saveJSON(KEYS.notes, notes),
 
   getRecipes: (lang: Language = 'fr'): ClaudePromptRecipe[] =>
     loadJSON<ClaudePromptRecipe[]>(KEYS.recipes, getDefaultRecipes(lang)),

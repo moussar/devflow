@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   CalendarCheck2,
   Copy,
+  FileText,
+  GitBranch,
   GitPullRequest,
   KanbanSquare,
   Languages,
   Menu,
   Moon,
   Plus,
+  RefreshCw,
   Settings2,
   Sun,
   Terminal,
@@ -22,17 +25,35 @@ import type {
   ClaudeSessionLog,
   DailyTask,
   IntegrationStatus,
+  JiraSprint,
   JiraTicket,
   NavSection,
+  NoteFile,
+  OpenPRDraft,
+  PendingConfirmation,
   StandupNotes,
+  ToastItem,
+  WorkState,
 } from './types';
 import { getTodayKey, storage } from './lib/storage';
+import {
+  INITIAL_NOTES,
+  INITIAL_PRS,
+  INITIAL_SPRINTS,
+  INITIAL_STANDUP,
+  INITIAL_TASKS,
+  INITIAL_TICKETS,
+  INITIAL_WORK_STATE,
+} from './lib/seedData';
 import { getDefaultRecipes, TRANSLATIONS, type Language } from './lib/i18n';
 import { DailyView } from './components/DailyView';
 import { JiraView } from './components/JiraView';
 import { BitbucketView } from './components/BitbucketView';
+import { WorkView } from './components/WorkView';
+import { NotesView } from './components/NotesView';
 import { ClaudeCodeView } from './components/ClaudeCodeView';
 import { SettingsView } from './components/SettingsView';
+import { ConfirmSendModal, OpenPRModal, ToastStack } from './components/ConfirmAndModals';
 
 const DEFAULT_RECIPE_IDS = new Set([
   'recipe-plan-ticket',
@@ -50,8 +71,11 @@ export default function App() {
 
   const [tasks, setTasks] = useState<DailyTask[]>(() => storage.getTasks());
   const [standup, setStandup] = useState<StandupNotes>(() => storage.getStandup());
+  const [sprints, setSprints] = useState<JiraSprint[]>(() => storage.getSprints());
   const [tickets, setTickets] = useState<JiraTicket[]>(() => storage.getTickets());
   const [prs, setPRs] = useState<BitbucketPR[]>(() => storage.getPRs());
+  const [workState, setWorkState] = useState<WorkState>(() => storage.getWorkState());
+  const [notes, setNotes] = useState<NoteFile[]>(() => storage.getNotes());
   const [recipes, setRecipes] = useState<ClaudePromptRecipe[]>(() =>
     storage.getRecipes(storage.getLanguage())
   );
@@ -59,9 +83,19 @@ export default function App() {
 
   const [focusTaskSignal, setFocusTaskSignal] = useState(0);
   const [showAddTicketForm, setShowAddTicketForm] = useState(false);
-  const [showAddPRForm, setShowAddPRForm] = useState(false);
+  const [fetchSignal, setFetchSignal] = useState(0);
+  const [newNoteSignal, setNewNoteSignal] = useState(0);
   const [claudeCopySignal, setClaudeCopySignal] = useState(0);
+
   const [claudeLaunchTarget, setClaudeLaunchTarget] = useState<ClaudeLaunchTarget | null>(null);
+  const [workStartTicket, setWorkStartTicket] = useState<JiraTicket | null>(null);
+  const [selectedNoteId, setSelectedNoteId] = useState<string>(() => storage.getNotes()[0]?.id || '');
+
+  // Global confirmation popup, Open PR modal, and Toast notifications
+  const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
+  const [openPRModalOpen, setOpenPRModalOpen] = useState(false);
+  const [openPRDraft, setOpenPRDraft] = useState<OpenPRDraft | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const [integrationStatus, setIntegrationStatus] = useState<IntegrationStatus>({
     jira: { configured: false, host: null },
@@ -75,17 +109,24 @@ export default function App() {
 
   const t = TRANSLATIONS[lang];
 
+  const notify = useCallback((kind: 'success' | 'error', message: string) => {
+    const id = crypto.randomUUID();
+    setToasts((prev) => [...prev, { id, kind, message }].slice(-4));
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3600);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
   const handleChangeLang = useCallback((nextLang: Language) => {
     setLang(nextLang);
-    // Translate built-in starter recipes while leaving any user-created recipes untouched
-    const localizedDefaults = new Map(
-      getDefaultRecipes(nextLang).map((r) => [r.id, r])
-    );
+    const localizedDefaults = new Map(getDefaultRecipes(nextLang).map((r) => [r.id, r]));
     setRecipes((prev) =>
       prev.map((item) =>
-        DEFAULT_RECIPE_IDS.has(item.id)
-          ? localizedDefaults.get(item.id) || item
-          : item
+        DEFAULT_RECIPE_IDS.has(item.id) ? localizedDefaults.get(item.id) || item : item
       )
     );
   }, []);
@@ -117,8 +158,11 @@ export default function App() {
 
   useEffect(() => storage.saveTasks(tasks), [tasks]);
   useEffect(() => storage.saveStandup(standup), [standup]);
+  useEffect(() => storage.saveSprints(sprints), [sprints]);
   useEffect(() => storage.saveTickets(tickets), [tickets]);
   useEffect(() => storage.savePRs(prs), [prs]);
+  useEffect(() => storage.saveWorkState(workState), [workState]);
+  useEffect(() => storage.saveNotes(notes), [notes]);
   useEffect(() => storage.saveRecipes(recipes), [recipes]);
   useEffect(() => storage.saveSessions(sessions), [sessions]);
 
@@ -149,12 +193,15 @@ export default function App() {
       };
       if (data.error) {
         setJiraSyncError(data.error);
-      } else if (Array.isArray(data.issues)) {
+        notify('error', data.error);
+      } else if (Array.isArray(data.issues) && data.issues.length > 0) {
         setTickets((prev) => {
           const localNotesByKey = new Map(prev.map((item) => [item.key, item.notes]));
           const localOnly = prev.filter((item) => item.source === 'local');
           const synced = data.issues!.map((issue) => ({
             ...issue,
+            component: issue.component || 'core',
+            sprint: issue.sprint || '',
             notes: localNotesByKey.get(issue.key) || issue.notes || '',
           }));
           const syncedKeys = new Set(synced.map((item) => item.key));
@@ -162,11 +209,13 @@ export default function App() {
         });
       }
     } catch {
-      setJiraSyncError(TRANSLATIONS[lang].jira.syncNetworkError);
+      const msg = TRANSLATIONS[lang].jira.syncNetworkError;
+      setJiraSyncError(msg);
+      notify('error', msg);
     } finally {
       setSyncingJira(false);
     }
-  }, [lang]);
+  }, [lang, notify]);
 
   const handleSyncBitbucket = useCallback(async () => {
     setSyncingBitbucket(true);
@@ -180,12 +229,16 @@ export default function App() {
       };
       if (data.error) {
         setBitbucketSyncError(data.error);
-      } else if (Array.isArray(data.pullRequests)) {
+        notify('error', data.error);
+      } else if (Array.isArray(data.pullRequests) && data.pullRequests.length > 0) {
         setPRs((prev) => {
           const checklistById = new Map(prev.map((p) => [p.id, p.checklist]));
           const localOnly = prev.filter((p) => p.source === 'local');
           const synced = data.pullRequests!.map((pr) => ({
             ...pr,
+            tasksCount: pr.tasksCount ?? 0,
+            tasksDone: pr.tasksDone ?? 0,
+            approvalsRequired: pr.approvalsRequired ?? 10,
             checklist: checklistById.get(pr.id) || pr.checklist,
           }));
           const syncedIds = new Set(synced.map((p) => p.id));
@@ -193,11 +246,13 @@ export default function App() {
         });
       }
     } catch {
-      setBitbucketSyncError(TRANSLATIONS[lang].bitbucket.syncNetworkError);
+      const msg = TRANSLATIONS[lang].bitbucket.syncNetworkError;
+      setBitbucketSyncError(msg);
+      notify('error', msg);
     } finally {
       setSyncingBitbucket(false);
     }
-  }, [lang]);
+  }, [lang, notify]);
 
   useEffect(() => {
     void fetchIntegrationStatus();
@@ -239,6 +294,26 @@ export default function App() {
     setTasks((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const handleSaveDailyNote = (fullText: string) => {
+    const today = getTodayKey();
+    setStandup((prev) => ({ ...prev, date: today, fullText }));
+    setNotes((prev) => {
+      const existing = prev.find((n) => n.kind === 'daily' && n.date === today);
+      if (existing) {
+        return prev.map((n) => (n.id === existing.id ? { ...n, content: fullText } : n));
+      }
+      const nextNote: NoteFile = {
+        id: `daily-${today}`,
+        kind: 'daily',
+        filename: `daily-${today}.md`,
+        title: `Daily note — ${today}`,
+        date: today,
+        content: fullText,
+      };
+      return [nextNote, ...prev];
+    });
+  };
+
   const handleAddTicket = (data: Omit<JiraTicket, 'id' | 'updatedAt' | 'source'>) => {
     const next: JiraTicket = {
       ...data,
@@ -253,20 +328,69 @@ export default function App() {
     setTickets((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   };
 
-  const handleDeleteTicket = (id: string) => {
-    setTickets((prev) => prev.filter((item) => item.id !== id));
+  const handleStartTicketWork = (ticket: JiraTicket) => {
+    setWorkStartTicket(ticket);
+    setSection('work');
   };
 
-  const handleSendTicketToDaily = (ticket: JiraTicket) => {
-    handleAddTask(ticket.title, 'code', ticket.key);
+  const handleOpenTicketNotes = (ticket: JiraTicket) => {
+    const existing = notes.find(
+      (n) => n.kind === 'handoff' && n.ticketKey?.toUpperCase() === ticket.key.toUpperCase()
+    );
+    if (existing) {
+      setSelectedNoteId(existing.id);
+      setSection('notes');
+      return;
+    }
+
+    const today = getTodayKey();
+    const newNote: NoteFile = {
+      id: `handoff-${ticket.key}-${crypto.randomUUID().slice(0, 6)}`,
+      kind: 'handoff',
+      filename: `handoff-${ticket.key}.md`,
+      title: `${ticket.key} — ${ticket.title}`,
+      date: today,
+      ticketKey: ticket.key,
+      branch: ticket.branch,
+      targetBranch: 'release/2.19',
+      commitCommands: `git add -p\ngit commit -m "feat(${ticket.key}): ${ticket.title}"\ngit push -u origin ${ticket.branch}`,
+      prTitle: `feat(${ticket.key}): ${ticket.title}`,
+      prDescription: `## Context\nJira: ${ticket.key}\n\n## Summary\n- ${ticket.notes || ticket.title}\n\n## Verification\n- [ ] Unit tests pass\n- [ ] Typecheck & lint pass`,
+      content: `# ${ticket.key} — ${ticket.title}\n\n## Notes\n${ticket.notes || '- Context and implementation notes'}\n\n## Commit commands\n\`\`\`bash\ngit add -p\ngit commit -m "feat(${ticket.key}): ${ticket.title}"\ngit push -u origin ${ticket.branch}\n\`\`\`\n`,
+    };
+    setNotes((prev) => [newNote, ...prev]);
+    setSelectedNoteId(newNote.id);
+    setSection('notes');
   };
 
-  const handleAddPR = (
-    data: Omit<BitbucketPR, 'id' | 'updatedAt' | 'checklist' | 'source'>
-  ) => {
-    const next: BitbucketPR = {
-      ...data,
+  const handleOpenPRModal = (draft?: OpenPRDraft) => {
+    setOpenPRDraft(draft || null);
+    setOpenPRModalOpen(true);
+  };
+
+  const handleSubmitNewPR = (draft: OpenPRDraft) => {
+    const nextNumber =
+      prs.reduce((max, p) => (p.number > max ? p.number : max), 400) + 1;
+    const ticketMatch = draft.title.match(/\b([A-Z]{2,10}-\d+)\b/);
+    const nextPR: BitbucketPR = {
       id: `local-pr-${crypto.randomUUID()}`,
+      number: nextNumber,
+      repo: draft.repo || 'payments-api',
+      title: draft.title,
+      description: draft.description,
+      author: t.bitbucket.me,
+      role: 'author',
+      sourceBranch: draft.sourceBranch,
+      targetBranch: draft.targetBranch,
+      reviewStatus: 'pending',
+      buildStatus: 'running',
+      commentsCount: 0,
+      tasksCount: 0,
+      tasksDone: 0,
+      approvalsCount: 0,
+      approvalsRequired: 10,
+      ticketKey: draft.ticketKey || (ticketMatch ? ticketMatch[1] : undefined),
+      url: '',
       updatedAt: new Date().toISOString(),
       checklist: {
         testsChecked: false,
@@ -276,16 +400,34 @@ export default function App() {
       },
       source: 'local',
     };
-    setPRs((prev) => [next, ...prev]);
+    setPRs((prev) => [nextPR, ...prev]);
+    notify('success', t.bitbucket.prCreatedToast(nextNumber));
   };
 
   const handleUpdatePR = (id: string, patch: Partial<BitbucketPR>) => {
     setPRs((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };
 
-  const handleDeletePR = (id: string) => {
-    setPRs((prev) => prev.filter((p) => p.id !== id));
+  const handleSaveNote = (id: string, patch: Partial<NoteFile>) => {
+    setNotes((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   };
+
+  const handleCreateNote = useCallback(() => {
+    const today = getTodayKey();
+    const id = `handoff-${crypto.randomUUID().slice(0, 6)}`;
+    const newNote: NoteFile = {
+      id,
+      kind: 'handoff',
+      filename: `handoff-${today}.md`,
+      title: TRANSLATIONS[lang].notes.newHandoffTitle,
+      date: today,
+      branch: workState.currentBranch,
+      targetBranch: 'release/2.19',
+      content: `# ${TRANSLATIONS[lang].notes.newHandoffTitle}\n\n## Summary\n- \n\n## Verification\n- [ ] Tests\n`,
+    };
+    setNotes((prev) => [newNote, ...prev]);
+    setSelectedNoteId(id);
+  }, [lang, workState.currentBranch]);
 
   const handleLaunchClaude = (target: ClaudeLaunchTarget) => {
     setClaudeLaunchTarget(target);
@@ -320,12 +462,15 @@ export default function App() {
 
   const handleExportWorkspace = () => {
     const payload = {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       tasks,
       standup,
+      sprints,
       tickets,
       prs,
+      workState,
+      notes,
       recipes,
       sessions,
     };
@@ -350,8 +495,13 @@ export default function App() {
       if (parsed.standup && typeof parsed.standup === 'object') {
         setStandup(parsed.standup as StandupNotes);
       }
+      if (Array.isArray(parsed.sprints)) setSprints(parsed.sprints as JiraSprint[]);
       if (Array.isArray(parsed.tickets)) setTickets(parsed.tickets as JiraTicket[]);
       if (Array.isArray(parsed.prs)) setPRs(parsed.prs as BitbucketPR[]);
+      if (parsed.workState && typeof parsed.workState === 'object') {
+        setWorkState(parsed.workState as WorkState);
+      }
+      if (Array.isArray(parsed.notes)) setNotes(parsed.notes as NoteFile[]);
       if (Array.isArray(parsed.recipes)) setRecipes(parsed.recipes as ClaudePromptRecipe[]);
       if (Array.isArray(parsed.sessions)) setSessions(parsed.sessions as ClaudeSessionLog[]);
       return { ok: true, message: t.settings.importSuccess };
@@ -361,10 +511,14 @@ export default function App() {
   };
 
   const handleResetWorkspace = () => {
-    setTasks([]);
-    setStandup({ date: getTodayKey(), yesterday: '', today: '', blockers: '' });
-    setTickets([]);
-    setPRs([]);
+    setTasks(INITIAL_TASKS);
+    setStandup(INITIAL_STANDUP);
+    setSprints(INITIAL_SPRINTS);
+    setTickets(INITIAL_TICKETS);
+    setPRs(INITIAL_PRS);
+    setWorkState(INITIAL_WORK_STATE);
+    setNotes(INITIAL_NOTES);
+    setSelectedNoteId(INITIAL_NOTES[0]?.id || '');
     setRecipes(getDefaultRecipes(lang));
     setSessions([]);
   };
@@ -383,6 +537,8 @@ export default function App() {
       breadcrumb: t.nav.bitbucketBreadcrumb,
       icon: GitPullRequest,
     },
+    { id: 'work', label: t.nav.work, breadcrumb: t.nav.workBreadcrumb, icon: GitBranch },
+    { id: 'notes', label: t.nav.notes, breadcrumb: t.nav.notesBreadcrumb, icon: FileText },
     { id: 'claude', label: t.nav.claude, breadcrumb: t.nav.claudeBreadcrumb, icon: Terminal },
     {
       id: 'settings',
@@ -398,6 +554,9 @@ export default function App() {
     (p) => p.role === 'reviewer' && p.reviewStatus !== 'merged'
   ).length;
   const activeTicketsCount = tickets.filter((item) => item.status !== 'done').length;
+  const notPushedCount = workState.branches.filter(
+    (b) => b.state === 'not_pushed' || b.state === 'to_push'
+  ).length;
 
   const renderPrimaryHeaderAction = () => {
     switch (section) {
@@ -427,11 +586,33 @@ export default function App() {
         return (
           <button
             type="button"
-            onClick={() => setShowAddPRForm((v) => !v)}
+            onClick={() => handleOpenPRModal()}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
-            {t.headerActions.trackPR}
+            {t.headerActions.openPR}
+          </button>
+        );
+      case 'work':
+        return (
+          <button
+            type="button"
+            onClick={() => setFetchSignal((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            {t.headerActions.fetchGit}
+          </button>
+        );
+      case 'notes':
+        return (
+          <button
+            type="button"
+            onClick={() => setNewNoteSignal((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t.headerActions.newNote}
           </button>
         );
       case 'claude':
@@ -483,6 +664,10 @@ export default function App() {
               ? activeTicketsCount
               : item.id === 'bitbucket'
               ? pendingReviewsCount
+              : item.id === 'work'
+              ? notPushedCount
+              : item.id === 'notes'
+              ? notes.length
               : null;
 
           return (
@@ -665,11 +850,13 @@ export default function App() {
               onToggleTask={handleToggleTask}
               onDeleteTask={handleDeleteTask}
               standup={standup}
-              onUpdateStandup={setStandup}
+              onSaveDailyNote={handleSaveDailyNote}
               tickets={tickets}
               prs={prs}
+              workState={workState}
               onNavigate={setSection}
               onLaunchClaude={handleLaunchClaude}
+              onNotify={notify}
               focusInputSignal={focusTaskSignal}
             />
           )}
@@ -677,17 +864,18 @@ export default function App() {
           {section === 'jira' && (
             <JiraView
               lang={lang}
+              sprints={sprints}
               tickets={tickets}
               onAddTicket={handleAddTicket}
               onUpdateTicket={handleUpdateTicket}
-              onDeleteTicket={handleDeleteTicket}
-              onSendToDaily={handleSendTicketToDaily}
-              onLaunchClaude={handleLaunchClaude}
+              onStartTicketWork={handleStartTicketWork}
+              onOpenTicketNotes={handleOpenTicketNotes}
+              onRequestConfirm={setPendingConfirmation}
+              onNotify={notify}
               integration={integrationStatus.jira}
               syncing={syncingJira}
               syncError={jiraSyncError}
               onSyncJira={handleSyncJira}
-              onNavigate={setSection}
               showAddForm={showAddTicketForm}
               setShowAddForm={setShowAddTicketForm}
             />
@@ -697,17 +885,42 @@ export default function App() {
             <BitbucketView
               lang={lang}
               prs={prs}
-              onAddPR={handleAddPR}
               onUpdatePR={handleUpdatePR}
-              onDeletePR={handleDeletePR}
+              onOpenPRModal={handleOpenPRModal}
               onLaunchClaude={handleLaunchClaude}
+              onRequestConfirm={setPendingConfirmation}
+              onNotify={notify}
               integration={integrationStatus.bitbucket}
               syncing={syncingBitbucket}
               syncError={bitbucketSyncError}
               onSyncBitbucket={handleSyncBitbucket}
-              onNavigate={setSection}
-              showAddForm={showAddPRForm}
-              setShowAddForm={setShowAddPRForm}
+            />
+          )}
+
+          {section === 'work' && (
+            <WorkView
+              lang={lang}
+              workState={workState}
+              tickets={tickets}
+              onUpdateWorkState={setWorkState}
+              onNotify={notify}
+              initialTicket={workStartTicket}
+              onClearInitialTicket={() => setWorkStartTicket(null)}
+              fetchSignal={fetchSignal}
+            />
+          )}
+
+          {section === 'notes' && (
+            <NotesView
+              lang={lang}
+              notes={notes}
+              selectedNoteId={selectedNoteId}
+              onSelectNote={setSelectedNoteId}
+              onSaveNote={handleSaveNote}
+              onCreateNote={handleCreateNote}
+              onOpenPRModal={handleOpenPRModal}
+              onNotify={notify}
+              newNoteSignal={newNoteSignal}
             />
           )}
 
@@ -742,6 +955,26 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* Global Confirmation Popup for Jira / Bitbucket changes */}
+      <ConfirmSendModal
+        lang={lang}
+        pending={pendingConfirmation}
+        onCancel={() => setPendingConfirmation(null)}
+      />
+
+      {/* Global Open Pull Request Modal with Confirmation Step */}
+      <OpenPRModal
+        lang={lang}
+        open={openPRModalOpen}
+        initialDraft={openPRDraft}
+        availableBranches={workState.branches.map((b) => b.name)}
+        onClose={() => setOpenPRModalOpen(false)}
+        onSubmitPR={handleSubmitNewPR}
+      />
+
+      {/* Toast Notifications */}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

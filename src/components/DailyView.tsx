@@ -9,6 +9,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Save,
   Terminal,
   Trash2,
 } from 'lucide-react';
@@ -19,6 +20,7 @@ import type {
   JiraTicket,
   NavSection,
   StandupNotes,
+  WorkState,
 } from '../types';
 import { formatRelativeDate } from '../lib/storage';
 import { TRANSLATIONS, type Language } from '../lib/i18n';
@@ -30,11 +32,13 @@ interface DailyViewProps {
   onToggleTask: (id: string) => void;
   onDeleteTask: (id: string) => void;
   standup: StandupNotes;
-  onUpdateStandup: (next: StandupNotes) => void;
+  onSaveDailyNote: (text: string) => void;
   tickets: JiraTicket[];
   prs: BitbucketPR[];
+  workState: WorkState;
   onNavigate: (section: NavSection) => void;
   onLaunchClaude: (target: ClaudeLaunchTarget) => void;
+  onNotify: (kind: 'success' | 'error', message: string) => void;
   focusInputSignal: number;
 }
 
@@ -45,26 +49,46 @@ export function DailyView({
   onToggleTask,
   onDeleteTask,
   standup,
-  onUpdateStandup,
+  onSaveDailyNote,
   tickets,
   prs,
+  workState,
   onNavigate,
   onLaunchClaude,
+  onNotify,
   focusInputSignal,
 }: DailyViewProps) {
   const t = TRANSLATIONS[lang];
   const d = t.daily;
+  const cm = t.common;
 
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskCategory, setNewTaskCategory] = useState<DailyTask['category']>('code');
   const [newTaskKey, setNewTaskKey] = useState('');
   const [taskFilter, setTaskFilter] = useState<'all' | 'open' | 'done'>('all');
 
+  // Ready-made editable Daily Note text
+  const defaultNoteText =
+    standup.fullText ??
+    `${lang === 'fr' ? 'Hier' : 'Yesterday'}:\n${standup.yesterday || '-'}\n\n${
+      lang === 'fr' ? "Aujourd'hui" : 'Today'
+    }:\n${standup.today || '-'}\n\n${lang === 'fr' ? 'Bloqueurs' : 'Blockers'}:\n${
+      standup.blockers || '-'
+    }`;
+  const [dailyNoteText, setDailyNoteText] = useState(defaultNoteText);
+  const [copiedNote, setCopiedNote] = useState(false);
+
+  useEffect(() => {
+    if (standup.fullText !== undefined) {
+      setDailyNoteText(standup.fullText);
+    }
+  }, [standup.fullText]);
+
+  // Focus timer
   const [presetMinutes, setPresetMinutes] = useState<25 | 45 | 60>(25);
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [timerRunning, setTimerRunning] = useState(false);
   const [focusTicketId, setFocusTicketId] = useState<string>('');
-  const [copiedStandup, setCopiedStandup] = useState(false);
 
   const taskInputRef = useRef<HTMLInputElement>(null);
 
@@ -108,33 +132,47 @@ export function DailyView({
     setNewTaskKey('');
   };
 
-  const handleCopyStandup = async () => {
-    const lines = [
-      `Standup (${standup.date})`,
-      '',
-      `${d.yesterday}:`,
-      standup.yesterday.trim() || d.standupNothing,
-      '',
-      `${d.today}:`,
-      standup.today.trim() || d.standupPlanning,
-      '',
-      `${d.blockers}:`,
-      standup.blockers.trim() || d.standupNoBlockers,
-    ].join('\n');
-
+  const handleCopyDailyNote = async () => {
     try {
-      await navigator.clipboard.writeText(lines);
-      setCopiedStandup(true);
-      window.setTimeout(() => setCopiedStandup(false), 2000);
+      await navigator.clipboard.writeText(dailyNoteText);
+      setCopiedNote(true);
+      onNotify('success', d.dailyNoteCopiedToast);
+      window.setTimeout(() => setCopiedNote(false), 1800);
     } catch {
-      // ignore
+      onNotify('error', cm.errorBannerTitle);
     }
   };
 
-  const completedTasks = tasks.filter((item) => item.done).length;
+  const handleSaveNote = () => {
+    onSaveDailyNote(dailyNoteText);
+    onNotify('success', d.dailyNoteSavedToast);
+  };
+
+  // 6 Home number tiles metrics
+  const openTicketsCount = tickets.filter((item) => item.status !== 'done').length;
+  const inCodeReviewCount = tickets.filter((item) => item.status === 'in_review').length;
+  const myOpenPRsCount = prs.filter(
+    (p) => p.role === 'author' && p.reviewStatus !== 'merged'
+  ).length;
+  const prsToReviewCount = prs.filter(
+    (p) => p.role === 'reviewer' && p.reviewStatus !== 'merged'
+  ).length;
+  const branchesNotPushedCount = workState.branches.filter(
+    (b) => b.state === 'not_pushed' || b.state === 'to_push'
+  ).length;
+  const filesToCommitCount = workState.changedFiles.filter((f) => !f.localKeepOut).length;
+
+  const tiles: Array<{ label: string; value: number; target: NavSection }> = [
+    { label: d.tileOpenTickets, value: openTicketsCount, target: 'jira' },
+    { label: d.tileInCodeReview, value: inCodeReviewCount, target: 'jira' },
+    { label: d.tileMyOpenPRs, value: myOpenPRsCount, target: 'bitbucket' },
+    { label: d.tilePRsToReview, value: prsToReviewCount, target: 'bitbucket' },
+    { label: d.tileBranchesNotPushed, value: branchesNotPushedCount, target: 'work' },
+    { label: d.tileFilesToCommit, value: filesToCommitCount, target: 'work' },
+  ];
+
   const activeTickets = tickets.filter((item) => item.status !== 'done');
   const prsToReview = prs.filter((p) => p.role === 'reviewer' && p.reviewStatus !== 'merged');
-  const myOpenPRs = prs.filter((p) => p.role === 'author' && p.reviewStatus !== 'merged');
 
   const visibleTasks = tasks.filter((item) => {
     if (taskFilter === 'open') return !item.done;
@@ -148,75 +186,80 @@ export function DailyView({
 
   return (
     <div className="space-y-8">
+      {/* Row of 6 small number tiles */}
       <section aria-label={d.kpiLabel}>
-        <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
-          <div className="p-5">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              {d.tasksToday}
-            </p>
-            <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
-              {completedTasks}
-              <span className="text-base font-normal text-slate-400 dark:text-slate-500">
-                /{tasks.length}
-              </span>
-            </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {tasks.length === 0 ? d.noPriorities : d.remaining(tasks.length - completedTasks)}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('jira')}
-            className="p-5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
-          >
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              {d.activeJiraTickets}
-            </p>
-            <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
-              {activeTickets.length}
-            </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {d.inProgressCount(tickets.filter((item) => item.status === 'in_progress').length)}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('bitbucket')}
-            className="p-5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
-          >
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              {d.prsToReview}
-            </p>
-            <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
-              {prsToReview.length}
-            </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {d.pendingCount(prsToReview.filter((p) => p.reviewStatus === 'pending').length)}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('bitbucket')}
-            className="p-5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
-          >
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              {d.myOpenPRs}
-            </p>
-            <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
-              {myOpenPRs.length}
-            </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {d.approvedCount(myOpenPRs.filter((p) => p.reviewStatus === 'approved').length)}
-            </p>
-          </button>
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden">
+          {tiles.map((tile) => (
+            <button
+              key={tile.label}
+              type="button"
+              onClick={() => onNavigate(tile.target)}
+              className="p-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
+            >
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+                {tile.label}
+              </p>
+              <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
+                {tile.value}
+              </p>
+            </button>
+          ))}
         </div>
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left: Daily Note card + Priorities */}
         <div className="lg:col-span-7 space-y-8">
+          {/* Daily Note Card */}
+          <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+                  {d.dailyNoteTitle}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {d.dailyNoteDesc}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyDailyNote}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+                >
+                  {copiedNote ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      {cm.copied}
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      {cm.copy}
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveNote}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {cm.save}
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              rows={9}
+              value={dailyNoteText}
+              onChange={(e) => setDailyNoteText(e.target.value)}
+              aria-label={d.dailyNoteTitle}
+              className="w-full px-3.5 py-3 text-sm font-mono leading-relaxed bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-y"
+            />
+          </section>
+
+          {/* Daily Priorities */}
           <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -287,7 +330,7 @@ export function DailyView({
                 </select>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   {d.addBtn}
@@ -362,122 +405,9 @@ export function DailyView({
               </ul>
             )}
           </section>
-
-          <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900">
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
-                  {d.radarTitle}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {d.radarDesc}
-                </p>
-              </div>
-              <div className="flex items-center gap-4 text-xs font-medium">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('jira')}
-                  className="text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
-                >
-                  {t.nav.jira}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('bitbucket')}
-                  className="text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
-                >
-                  {t.nav.bitbucket}
-                </button>
-              </div>
-            </div>
-
-            {activeTickets.length === 0 && prsToReview.length === 0 ? (
-              <div className="px-5 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                    {d.radarEmptyTitle}
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    {d.radarEmptyDesc}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('jira')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
-                >
-                  {d.manageTickets}
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                {activeTickets.slice(0, 3).map((ticket) => (
-                  <div
-                    key={ticket.id}
-                    className="px-5 py-3 flex items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {ticket.title}
-                      </p>
-                      <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-mono font-medium text-slate-700 dark:text-slate-300">
-                          {ticket.key}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>Jira</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{t.ticketStatus[ticket.status]}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onLaunchClaude({ type: 'ticket', ticket, mode: 'implement' })
-                      }
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Terminal className="w-3.5 h-3.5" />
-                      Claude Code
-                    </button>
-                  </div>
-                ))}
-
-                {prsToReview.slice(0, 3).map((pr) => (
-                  <div
-                    key={pr.id}
-                    className="px-5 py-3 flex items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {pr.title}
-                      </p>
-                      <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-mono text-slate-700 dark:text-slate-300">
-                          {pr.repo} #{pr.number}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>{d.prToReviewTag}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{pr.author}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onLaunchClaude({ type: 'pr', pr, mode: 'review' })}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Terminal className="w-3.5 h-3.5" />
-                      {d.reviewBtn}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
         </div>
 
+        {/* Right: Focus timer + Radar */}
         <div className="lg:col-span-5 space-y-8">
           <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5">
             <div className="flex items-center justify-between gap-3">
@@ -565,93 +495,100 @@ export function DailyView({
             </div>
           </section>
 
-          <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-4">
-            <div className="flex items-center justify-between gap-3">
+          <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
-                  {d.standupTitle}
+                  {d.radarTitle}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
-                  {standup.date}
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {d.radarDesc}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={handleCopyStandup}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+                onClick={() => onNavigate('jira')}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
               >
-                {copiedStandup ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    {d.copied}
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    {d.copySummary}
-                  </>
-                )}
+                {d.manageTickets}
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <label
-                  htmlFor="standup-yesterday"
-                  className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1"
-                >
-                  {d.yesterday}
-                </label>
-                <textarea
-                  id="standup-yesterday"
-                  rows={2}
-                  value={standup.yesterday}
-                  onChange={(e) =>
-                    onUpdateStandup({ ...standup, yesterday: e.target.value })
-                  }
-                  placeholder={d.yesterdayPlaceholder}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-y"
-                />
+            {activeTickets.length === 0 && prsToReview.length === 0 ? (
+              <div className="px-5 py-8 text-center">
+                <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                  {d.radarEmptyTitle}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  {d.radarEmptyDesc}
+                </p>
               </div>
+            ) : (
+              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                {activeTickets.slice(0, 3).map((ticket) => (
+                  <div
+                    key={ticket.id}
+                    className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                        {ticket.title}
+                      </p>
+                      <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-mono font-medium text-slate-700 dark:text-slate-300">
+                          {ticket.key}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{ticket.component}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{t.ticketStatus[ticket.status]}</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onLaunchClaude({ type: 'ticket', ticket, mode: 'implement' })
+                      }
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Terminal className="w-3.5 h-3.5" />
+                      {d.reviewBtn}
+                    </button>
+                  </div>
+                ))}
 
-              <div>
-                <label
-                  htmlFor="standup-today"
-                  className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1"
-                >
-                  {d.today}
-                </label>
-                <textarea
-                  id="standup-today"
-                  rows={2}
-                  value={standup.today}
-                  onChange={(e) =>
-                    onUpdateStandup({ ...standup, today: e.target.value })
-                  }
-                  placeholder={d.todayPlaceholder}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-y"
-                />
+                {prsToReview.slice(0, 2).map((pr) => (
+                  <div
+                    key={pr.id}
+                    className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                        {pr.title}
+                      </p>
+                      <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-mono text-slate-700 dark:text-slate-300">
+                          #{pr.number}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{d.prToReviewTag}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{pr.author}</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onLaunchClaude({ type: 'pr', pr, mode: 'review' })}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Terminal className="w-3.5 h-3.5" />
+                      {d.reviewBtn}
+                    </button>
+                  </div>
+                ))}
               </div>
-
-              <div>
-                <label
-                  htmlFor="standup-blockers"
-                  className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1"
-                >
-                  {d.blockers}
-                </label>
-                <textarea
-                  id="standup-blockers"
-                  rows={2}
-                  value={standup.blockers}
-                  onChange={(e) =>
-                    onUpdateStandup({ ...standup, blockers: e.target.value })
-                  }
-                  placeholder={d.blockersPlaceholder}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-y"
-                />
-              </div>
-            </div>
+            )}
           </section>
         </div>
       </div>

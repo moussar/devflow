@@ -2,11 +2,14 @@ import type {
   ClaudeMode,
   ClaudePromptRecipe,
   DailyTask,
+  GitBranchState,
+  MyPRReviewState,
   PRChecklist,
   PRReviewStatus,
   TicketPriority,
   TicketStatus,
   TicketType,
+  WorkJobStatus,
 } from '../types';
 
 export type Language = 'fr' | 'en';
@@ -20,6 +23,10 @@ export interface Translations {
     jiraBreadcrumb: string;
     bitbucket: string;
     bitbucketBreadcrumb: string;
+    work: string;
+    workBreadcrumb: string;
+    notes: string;
+    notesBreadcrumb: string;
     claude: string;
     claudeBreadcrumb: string;
     settings: string;
@@ -39,9 +46,28 @@ export interface Translations {
   headerActions: {
     newTask: string;
     trackTicket: string;
-    trackPR: string;
+    openPR: string;
+    fetchGit: string;
+    newNote: string;
     copyCommand: string;
     exportJson: string;
+  };
+  common: {
+    cancel: string;
+    send: string;
+    save: string;
+    copy: string;
+    copied: string;
+    close: string;
+    retry: string;
+    confirmSubtitle: string;
+    loadingList: string;
+    errorBannerTitle: string;
+    previewStateLabel: string;
+    stateNormal: string;
+    stateLoading: string;
+    stateEmpty: string;
+    stateError: string;
   };
   relativeDate: {
     recent: string;
@@ -56,19 +82,23 @@ export interface Translations {
   ticketPriority: Record<TicketPriority, string>;
   ticketType: Record<TicketType, string>;
   prStatus: Record<PRReviewStatus, string>;
+  myReviewStates: Record<MyPRReviewState, string>;
+  branchStates: Record<GitBranchState, string>;
+  jobStatuses: Record<WorkJobStatus, string>;
   claudeModes: Record<ClaudeMode, string>;
   claudeModeDefaults: Record<ClaudeMode, string>;
   daily: {
     kpiLabel: string;
-    tasksToday: string;
-    noPriorities: string;
-    remaining: (n: number) => string;
-    activeJiraTickets: string;
-    inProgressCount: (n: number) => string;
-    prsToReview: string;
-    pendingCount: (n: number) => string;
-    myOpenPRs: string;
-    approvedCount: (n: number) => string;
+    tileOpenTickets: string;
+    tileInCodeReview: string;
+    tileMyOpenPRs: string;
+    tilePRsToReview: string;
+    tileBranchesNotPushed: string;
+    tileFilesToCommit: string;
+    dailyNoteTitle: string;
+    dailyNoteDesc: string;
+    dailyNoteSavedToast: string;
+    dailyNoteCopiedToast: string;
     prioritiesTitle: string;
     prioritiesDesc: string;
     filterAll: string;
@@ -99,25 +129,14 @@ export interface Translations {
     resetTimer: string;
     sessionContext: string;
     freeWork: string;
-    standupTitle: string;
-    copied: string;
-    copySummary: string;
-    yesterday: string;
-    today: string;
-    blockers: string;
-    yesterdayPlaceholder: string;
-    todayPlaceholder: string;
-    blockersPlaceholder: string;
-    standupNothing: string;
-    standupPlanning: string;
-    standupNoBlockers: string;
   };
   jira: {
-    connectedPrefix: string;
-    serverSyncActive: string;
-    localModePrefix: string;
-    localModeMiddle: string;
-    localModeLink: string;
+    sprintsLabel: string;
+    allSprints: string;
+    sprintActive: string;
+    sprintFuture: string;
+    sprintEnds: string;
+    pastEndDate: string;
     syncing: string;
     syncBtn: string;
     syncNetworkError: string;
@@ -127,6 +146,8 @@ export interface Translations {
     titleLabel: string;
     titlePlaceholder: string;
     typeLabel: string;
+    componentLabel: string;
+    sprintLabel: string;
     priorityLabel: string;
     statusLabel: string;
     urlLabel: string;
@@ -141,75 +162,136 @@ export interface Translations {
     emptySearchTitle: string;
     emptyDesc: string;
     addFirstBtn: string;
-    priorityWord: (label: string) => string;
-    statusAria: (key: string) => string;
-    copyBranchTitle: string;
-    copied: string;
-    branchBtn: string;
-    addToDailyTitle: string;
-    openInJiraAria: (key: string) => string;
-    toggleNotesAria: string;
-    gitBranchLabel: string;
-    copyBranchAria: string;
-    jiraLinkLabel: string;
-    devNotesLabel: string;
-    devNotesPlaceholder: string;
-    sourceLabel: string;
-    sourceJira: string;
-    sourceLocal: string;
-    removeBtn: string;
+    errorLoadMsg: string;
+    colKey: string;
+    colTitle: string;
+    colType: string;
+    colComponent: string;
+    colStatus: string;
+    colSprint: string;
+    colUpdated: string;
+    colActions: string;
+    actionStart: string;
+    actionMove: string;
+    actionSprint: string;
+    actionNotes: string;
+    moveModalTitle: string;
+    moveModalSubtitle: (key: string) => string;
+    chooseNewStatus: string;
+    continueToConfirm: string;
+    confirmMoveTitle: string;
+    sprintModalTitle: string;
+    sprintModalSubtitle: (key: string) => string;
+    chooseSprint: string;
+    confirmSprintTitle: string;
+    doneLast14Days: string;
+    doneEmpty: string;
+    noSprint: string;
+    movedToast: (key: string, status: string) => string;
+    sprintUpdatedToast: (key: string, sprint: string) => string;
+    ticketAddedToast: (key: string) => string;
     me: string;
   };
   bitbucket: {
-    connectedPrefix: string;
-    serverSyncActive: string;
-    localModePrefix: string;
-    localModeMiddle: string;
-    localModeLink: string;
-    syncing: string;
-    syncBtn: string;
-    syncNetworkError: string;
-    formTitle: string;
-    cancel: string;
-    repoLabel: string;
-    prNumLabel: string;
-    titleLabel: string;
-    titlePlaceholder: string;
-    roleLabel: string;
-    roleReviewer: string;
-    roleAuthor: string;
-    authorLabel: string;
-    sourceBranchLabel: string;
-    targetBranchLabel: string;
-    linkedTicketLabel: string;
-    urlLabel: string;
-    savePR: string;
+    sectionMine: string;
+    sectionToReview: string;
+    sectionRecentlyMerged: string;
+    emptyMine: string;
+    emptyToReview: string;
+    emptyMerged: string;
+    errorLoadMsg: string;
     searchPlaceholder: string;
     searchAria: string;
-    tabToReview: string;
-    tabMine: string;
-    tabAll: string;
-    tabMerged: string;
-    emptyTitle: string;
-    emptyTabTitle: string;
-    emptyDesc: string;
-    addFirstBtn: string;
-    checklistCount: (n: number) => string;
-    statusAria: (num: number) => string;
-    statusOptionPending: string;
-    statusOptionApproved: string;
-    statusOptionChanges: string;
-    statusOptionMerged: string;
-    copyCheckoutTitle: string;
-    copied: string;
+    syncBtn: string;
+    syncing: string;
+    syncNetworkError: string;
+    openPRBtn: string;
+    commentsLabel: (n: number) => string;
+    tasksLabel: (done: number, total: number) => string;
+    targetLabel: string;
+    approvalsTitle: string;
+    waitingTooLongHint: string;
+    openPRModalTitle: string;
+    fromBranchLabel: string;
+    intoBranchLabel: string;
+    prTitleLabel: string;
+    prTitlePlaceholder: string;
+    prDescriptionLabel: string;
+    prDescriptionPlaceholder: string;
+    reviewBeforeSend: string;
+    confirmPRTitle: string;
+    prCreatedToast: (num: number) => string;
+    reviewUpdatedToast: (num: number, state: string) => string;
+    confirmReviewTitle: string;
     checkoutBtn: string;
-    openInBitbucketAria: (num: number) => string;
-    toggleChecklistAria: string;
+    copied: string;
     checklistHeading: string;
     checklistItems: Record<keyof PRChecklist, string>;
-    removeBtn: string;
-    teamFallback: string;
+    openInBitbucketAria: (num: number) => string;
     me: string;
+  };
+  work: {
+    gitCardTitle: string;
+    currentBranchLabel: string;
+    lastUpdateLabel: string;
+    fetchBtn: string;
+    fetchingToast: string;
+    changedFilesTitle: string;
+    noChangedFiles: string;
+    localKeepOut: string;
+    myBranchesTitle: string;
+    noBranches: string;
+    startWorkTitle: string;
+    ticketField: string;
+    selectTicketPlaceholder: string;
+    shortNameField: string;
+    shortNamePlaceholder: string;
+    fromReleaseField: string;
+    commandPreviewLabel: string;
+    createBranchBtn: string;
+    branchCreatedToast: (branch: string) => string;
+    switchBranchTitle: string;
+    switchBranchBtn: string;
+    switchedBranchToast: (branch: string) => string;
+    checksTitle: string;
+    libraryField: string;
+    optionalTestFileField: string;
+    optionalTestFilePlaceholder: string;
+    runLocalTitle: string;
+    versionField: string;
+    startAppBtn: string;
+    stopAppBtn: string;
+    runLocalHelp: string;
+    appStartedToast: (version: string) => string;
+    appStoppedToast: string;
+    jobsTitle: string;
+    noJobs: string;
+    stopJobBtn: string;
+    jobStartedToast: (title: string) => string;
+    jobStoppedToast: (title: string) => string;
+    errorLoadMsg: string;
+    selectJobHint: string;
+  };
+  notes: {
+    handoffGroup: string;
+    dailyGroup: string;
+    emptyNotes: string;
+    errorLoadMsg: string;
+    newNoteBtn: string;
+    copyCommitBtn: string;
+    copyPRTitleBtn: string;
+    copyPRDescBtn: string;
+    openPRWithItBtn: string;
+    saveBtn: string;
+    titlePlaceholder: string;
+    editorPlaceholder: string;
+    savedToast: (name: string) => string;
+    copiedCommitToast: string;
+    copiedPRTitleToast: string;
+    copiedPRDescToast: string;
+    nothingToCopyToast: string;
+    selectNoteHint: string;
+    newHandoffTitle: string;
   };
   claude: {
     builderTitle: string;
@@ -254,23 +336,45 @@ export interface Translations {
     promptPRLine: string;
     promptDiffLine: string;
     promptLinkedJiraLine: string;
+    consoleTitle: string;
+    consoleDesc: string;
+    cliReady: string;
+    cliUnavailable: string;
+    cliChecking: string;
+    cliRefreshAria: string;
+    workspaceRootOption: string;
+    repoLabel: string;
+    permissionLabel: string;
+    permPlan: string;
+    permDefault: string;
+    permAcceptEdits: string;
+    newSessionBtn: string;
+    sessionActiveLabel: string;
+    runBtn: string;
+    runningBtn: string;
+    stopBtn: string;
+    shortcutHint: string;
+    emptyReadyTitle: string;
+    emptyReadyDesc: string;
+    emptyUnavailableTitle: string;
+    emptyUnavailableDesc: string;
+    showCliPreview: string;
+    hideCliPreview: string;
+    loadIntoComposer: string;
+    youLabel: string;
+    claudeLabel: string;
+    errorLabel: string;
+    stoppedNotice: string;
+    cliNotInstalledHint: string;
   };
   settings: {
     connectionsTitle: string;
     connectionsDesc: string;
     checkBtn: string;
     jiraTitle: string;
-    jiraConfigured: (host: string | null) => string;
-    jiraMissing: string;
     bitbucketTitle: string;
-    bitbucketConfigured: (workspace: string | null, reposCount: number) => string;
-    bitbucketMissing: string;
-    configured: string;
-    notConfigured: string;
-    envTemplateIntro: string;
-    envTemplateSuffix: string;
-    copied: string;
-    copyEnv: string;
+    connected: string;
+    notConnected: string;
     languageTitle: string;
     languageDesc: string;
     frenchLabel: string;
@@ -292,16 +396,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
   fr: {
     docTitle: 'DevFlow — Quotidien Développeur',
     nav: {
-      daily: 'Quotidien',
-      dailyBreadcrumb: 'Quotidien',
-      jira: 'Tickets Jira',
-      jiraBreadcrumb: 'Tickets Jira',
-      bitbucket: 'PRs Bitbucket',
-      bitbucketBreadcrumb: 'PRs Bitbucket',
+      daily: 'Accueil',
+      dailyBreadcrumb: 'Accueil',
+      jira: 'Jira',
+      jiraBreadcrumb: 'Jira',
+      bitbucket: 'Pull requests',
+      bitbucketBreadcrumb: 'Pull requests',
+      work: 'Travail',
+      workBreadcrumb: 'Travail',
+      notes: 'Notes',
+      notesBreadcrumb: 'Notes',
       claude: 'Claude Code',
       claudeBreadcrumb: 'Claude Code',
-      settings: 'Connexions',
-      settingsBreadcrumb: 'Connexions & Local',
+      settings: 'Paramètres',
+      settingsBreadcrumb: 'Paramètres',
       openNav: 'Ouvrir la navigation',
       closeNav: 'Fermer la navigation',
       mainNavLabel: 'Navigation principale',
@@ -317,9 +425,28 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     headerActions: {
       newTask: 'Nouvelle tâche',
       trackTicket: 'Suivre un ticket',
-      trackPR: 'Suivre une PR',
+      openPR: 'Ouvrir une pull request',
+      fetchGit: 'Fetch',
+      newNote: 'Nouvelle note',
       copyCommand: 'Copier la commande',
       exportJson: 'Exporter JSON',
+    },
+    common: {
+      cancel: 'Annuler',
+      send: 'Envoyer',
+      save: 'Enregistrer',
+      copy: 'Copier',
+      copied: 'Copié',
+      close: 'Fermer',
+      retry: 'Réessayer',
+      confirmSubtitle: "Rien n'est envoyé tant que vous n'appuyez pas sur Envoyer.",
+      loadingList: 'Chargement des données...',
+      errorBannerTitle: 'Impossible de charger cette liste.',
+      previewStateLabel: 'État',
+      stateNormal: 'Données',
+      stateLoading: 'Chargement',
+      stateEmpty: 'Vide',
+      stateError: 'Erreur',
     },
     relativeDate: {
       recent: 'Récent',
@@ -354,10 +481,27 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       chore: 'Tech',
     },
     prStatus: {
-      pending: 'En attente de revue',
+      pending: 'En attente',
       approved: 'Approuvée',
-      changes_requested: 'Modifications demandées',
+      changes_requested: 'À corriger',
       merged: 'Fusionnée',
+    },
+    myReviewStates: {
+      to_review: 'À reviewer',
+      approved_by_me: 'Approuvée par moi',
+      needs_work: 'À corriger',
+    },
+    branchStates: {
+      not_pushed: 'Non poussée',
+      to_push: 'À pousser',
+      pushed: 'Poussée',
+      merged: 'Fusionnée',
+    },
+    jobStatuses: {
+      running: 'En cours',
+      passed: 'Réussi',
+      failed: 'Échec',
+      stopped: 'Arrêté',
     },
     claudeModes: {
       implement: 'Implémenter',
@@ -379,16 +523,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Génère une description claire de Pull Request Bitbucket en français : contexte Jira, résumé des changements, risques éventuels et checklist de test.',
     },
     daily: {
-      kpiLabel: 'Indicateurs du jour',
-      tasksToday: 'Tâches du jour',
-      noPriorities: 'Aucune priorité définie',
-      remaining: (n) => `${n} restante${n > 1 ? 's' : ''}`,
-      activeJiraTickets: 'Tickets Jira actifs',
-      inProgressCount: (n) => `${n} en cours`,
-      prsToReview: 'PRs à reviewer',
-      pendingCount: (n) => `${n} en attente`,
-      myOpenPRs: 'Mes PRs ouvertes',
-      approvedCount: (n) => `${n} approuvée${n > 1 ? 's' : ''}`,
+      kpiLabel: 'Indicateurs clés',
+      tileOpenTickets: 'Mes tickets ouverts',
+      tileInCodeReview: 'En revue de code',
+      tileMyOpenPRs: 'Mes PRs ouvertes',
+      tilePRsToReview: 'PRs à reviewer',
+      tileBranchesNotPushed: 'Branches non poussées',
+      tileFilesToCommit: 'Fichiers à commiter',
+      dailyNoteTitle: 'Note du jour',
+      dailyNoteDesc: 'Texte prêt pour votre standup (Hier / Aujourd’hui / Bloqueurs), modifiable et sauvegardable.',
+      dailyNoteSavedToast: 'Note du jour enregistrée.',
+      dailyNoteCopiedToast: 'Note du jour copiée dans le presse-papiers.',
       prioritiesTitle: 'Priorités du jour',
       prioritiesDesc: 'Organisez vos tâches de développement, revues et suivi quotidien.',
       filterAll: 'Toutes',
@@ -402,145 +547,192 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       addBtn: 'Ajouter',
       emptyTasks: 'Votre liste du jour est vide.',
       emptyFilteredTasks: 'Aucune tâche ne correspond à ce filtre.',
-      emptyTasksHint:
-        'Ajoutez votre première priorité ci-dessus ou importez un ticket depuis l’onglet Jira.',
+      emptyTasksHint: 'Ajoutez votre première priorité ci-dessus.',
       markTodo: 'Marquer comme à faire',
       markDone: 'Marquer comme terminée',
       deleteTask: 'Supprimer la tâche',
-      radarTitle: 'Radar Jira & Bitbucket',
-      radarDesc: 'Accès direct à vos tickets actifs et revues prioritaires.',
-      radarEmptyTitle: 'Aucun ticket actif ni PR en attente pour le moment.',
-      radarEmptyDesc:
-        'Ajoutez vos tickets localement ou synchronisez votre instance Jira et Bitbucket via .env.',
-      manageTickets: 'Gérer mes tickets',
-      prToReviewTag: 'PR à reviewer',
-      reviewBtn: 'Reviewer',
+      radarTitle: 'Accès rapide Jira & PRs',
+      radarDesc: 'Vos tickets actifs et revues prioritaires.',
+      radarEmptyTitle: 'Aucun ticket actif ni PR en attente.',
+      radarEmptyDesc: 'Tout est à jour pour le moment.',
+      manageTickets: 'Voir Jira',
+      prToReviewTag: 'À reviewer',
+      reviewBtn: 'Claude Code',
       focusTitle: 'Session Focus',
       pause: 'Pause',
       start: 'Démarrer',
       resetTimer: 'Réinitialiser le minuteur',
       sessionContext: 'Contexte de la session',
       freeWork: 'Travail libre / Exploration',
-      standupTitle: 'Notes de Standup',
-      copied: 'Copié',
-      copySummary: 'Copier le résumé',
-      yesterday: 'Hier',
-      today: "Aujourd'hui",
-      blockers: 'Bloqueurs',
-      yesterdayPlaceholder: '- Terminé la PR sur le module facturation...',
-      todayPlaceholder: '- Avancer sur le ticket Jira courant + reviewer 2 PRs...',
-      blockersPlaceholder: '- En attente de validation API ou aucun bloqueur',
-      standupNothing: '- Rien à signaler',
-      standupPlanning: '- En cours de planification',
-      standupNoBlockers: '- Aucun',
     },
     jira: {
-      connectedPrefix: 'Connecté à',
-      serverSyncActive: 'Synchronisation serveur active',
-      localModePrefix:
-        'Mode local actif · Pour synchroniser automatiquement vos tickets Jira Cloud, configurez les variables',
-      localModeMiddle: 'dans',
-      localModeLink: 'Connexions & Local',
+      sprintsLabel: 'Sprints',
+      allSprints: 'Tous les sprints',
+      sprintActive: 'Actif',
+      sprintFuture: 'Futur',
+      sprintEnds: 'Fin le',
+      pastEndDate: 'Date de fin dépassée',
       syncing: 'Synchronisation...',
-      syncBtn: 'Synchroniser Jira',
+      syncBtn: 'Synchroniser',
       syncNetworkError: 'Erreur réseau lors de la synchronisation avec Jira.',
       formTitle: 'Suivre un nouveau ticket Jira',
       cancel: 'Annuler',
       keyLabel: 'Clé Jira *',
       titleLabel: 'Titre du ticket *',
-      titlePlaceholder: 'Corriger le rafraîchissement du token OAuth sur le portail client',
+      titlePlaceholder: 'Corriger le rafraîchissement du token OAuth',
       typeLabel: 'Type',
+      componentLabel: 'Composant',
+      sprintLabel: 'Sprint',
       priorityLabel: 'Priorité',
       statusLabel: 'Statut',
       urlLabel: 'Lien Jira (optionnel)',
-      notesLabel: 'Notes techniques (contexte pour Claude Code)',
-      notesPlaceholder: "Fichiers concernés, critères d'acceptation, contraintes d'API...",
+      notesLabel: 'Notes techniques',
+      notesPlaceholder: "Fichiers concernés, critères d'acceptation...",
       suggestedBranch: 'Branche suggérée :',
-      saveTicket: 'Enregistrer le ticket',
-      searchPlaceholder: 'Filtrer par clé, titre ou branche...',
+      saveTicket: 'Enregistrer',
+      searchPlaceholder: 'Filtrer par clé, titre, composant ou sprint...',
       searchAria: 'Rechercher des tickets Jira',
       filterAll: 'Tous',
-      emptyTitle: 'Aucun ticket Jira suivi pour le moment.',
+      emptyTitle: 'Aucun ticket dans cette vue.',
       emptySearchTitle: 'Aucun ticket ne correspond à votre recherche.',
-      emptyDesc:
-        'Ajoutez un ticket manuellement pour préparer votre branche git et votre session Claude Code, ou connectez Jira Cloud via .env.',
-      addFirstBtn: 'Ajouter un premier ticket',
-      priorityWord: (label) => `Priorité ${label.toLowerCase()}`,
-      statusAria: (key) => `Statut du ticket ${key}`,
-      copyBranchTitle: 'Copier git checkout -b',
-      copied: 'Copié',
-      branchBtn: 'Branche',
-      addToDailyTitle: 'Ajouter aux priorités du jour',
-      openInJiraAria: (key) => `Ouvrir ${key} dans Jira`,
-      toggleNotesAria: 'Afficher les notes techniques',
-      gitBranchLabel: 'Branche git',
-      copyBranchAria: 'Copier la commande de branche',
-      jiraLinkLabel: 'Lien Jira',
-      devNotesLabel: 'Notes de développement (injectées automatiquement dans Claude Code)',
-      devNotesPlaceholder: "Critères d'acceptation, endpoints impactés, remarques...",
-      sourceLabel: 'Source :',
-      sourceJira: 'Jira Cloud',
-      sourceLocal: 'Suivi local',
-      removeBtn: 'Retirer de la liste',
+      emptyDesc: 'Ajoutez un ticket ou modifiez vos filtres pour afficher des éléments.',
+      addFirstBtn: 'Ajouter un ticket',
+      errorLoadMsg: 'Impossible de récupérer les tickets Jira pour le moment.',
+      colKey: 'Clé',
+      colTitle: 'Ticket',
+      colType: 'Type',
+      colComponent: 'Composant',
+      colStatus: 'Statut',
+      colSprint: 'Sprint',
+      colUpdated: 'Mis à jour',
+      colActions: 'Actions',
+      actionStart: 'Démarrer',
+      actionMove: 'Déplacer',
+      actionSprint: 'Sprint',
+      actionNotes: 'Notes',
+      moveModalTitle: 'Déplacer le ticket',
+      moveModalSubtitle: (key) => `Choisissez le nouveau statut pour ${key}.`,
+      chooseNewStatus: 'Nouveau statut',
+      continueToConfirm: 'Continuer',
+      confirmMoveTitle: 'Confirmer le changement de statut Jira',
+      sprintModalTitle: 'Ajouter au sprint',
+      sprintModalSubtitle: (key) => `Choisissez le sprint cible pour ${key}.`,
+      chooseSprint: 'Sprint cible',
+      confirmSprintTitle: 'Confirmer le changement de sprint Jira',
+      doneLast14Days: 'Terminés ces 14 derniers jours',
+      doneEmpty: 'Aucun ticket terminé sur les 14 derniers jours.',
+      noSprint: 'Backlog (sans sprint)',
+      movedToast: (key, status) => `Ticket ${key} déplacé vers « ${status} ».`,
+      sprintUpdatedToast: (key, sprint) => `Ticket ${key} assigné à ${sprint}.`,
+      ticketAddedToast: (key) => `Ticket ${key} ajouté.`,
       me: 'Moi',
     },
     bitbucket: {
-      connectedPrefix: 'Workspace Bitbucket',
-      serverSyncActive: 'Synchronisation serveur active',
-      localModePrefix:
-        'Mode local actif · Pour charger vos Pull Requests Bitbucket automatiquement, renseignez',
-      localModeMiddle: 'dans',
-      localModeLink: 'Connexions & Local',
+      sectionMine: 'Les miennes (ouvertes)',
+      sectionToReview: 'À reviewer',
+      sectionRecentlyMerged: 'Récemment fusionnées',
+      emptyMine: 'Aucune pull request ouverte dont vous êtes l’auteur.',
+      emptyToReview: 'Aucune pull request en attente de votre revue.',
+      emptyMerged: 'Aucune pull request fusionnée récemment.',
+      errorLoadMsg: 'Impossible de récupérer les pull requests Bitbucket.',
+      searchPlaceholder: 'Filtrer par n°, titre, branche cible ou dépôt...',
+      searchAria: 'Rechercher des pull requests',
+      syncBtn: 'Synchroniser',
       syncing: 'Synchronisation...',
-      syncBtn: 'Synchroniser Bitbucket',
       syncNetworkError: 'Erreur réseau lors de la synchronisation avec Bitbucket.',
-      formTitle: 'Suivre une Pull Request Bitbucket',
-      cancel: 'Annuler',
-      repoLabel: 'Dépôt (repo) *',
-      prNumLabel: 'N° PR',
-      titleLabel: 'Titre de la PR *',
-      titlePlaceholder: 'feat(ENG-241): retry exponentiel sur les webhooks Stripe',
-      roleLabel: 'Rôle',
-      roleReviewer: 'À reviewer',
-      roleAuthor: 'Ma PR (auteur)',
-      authorLabel: 'Auteur',
-      sourceBranchLabel: 'Branche source',
-      targetBranchLabel: 'Branche cible',
-      linkedTicketLabel: 'Ticket Jira lié (optionnel)',
-      urlLabel: 'Lien Bitbucket (optionnel)',
-      savePR: 'Enregistrer la PR',
-      searchPlaceholder: 'Filtrer par repo, titre, auteur ou branche...',
-      searchAria: 'Rechercher des Pull Requests',
-      tabToReview: 'À reviewer',
-      tabMine: 'Mes PRs',
-      tabAll: 'Toutes',
-      tabMerged: 'Fusionnées',
-      emptyTitle: 'Aucune Pull Request Bitbucket suivie.',
-      emptyTabTitle: 'Aucune PR dans cette vue.',
-      emptyDesc:
-        'Ajoutez une PR à surveiller localement avec sa checklist de revue, ou connectez votre workspace Bitbucket via .env.',
-      addFirstBtn: 'Ajouter une Pull Request',
-      checklistCount: (n) => `Checklist ${n}/4`,
-      statusAria: (num) => `Statut de revue pour PR #${num}`,
-      statusOptionPending: 'En attente',
-      statusOptionApproved: 'Approuvée',
-      statusOptionChanges: 'Modifs demandées',
-      statusOptionMerged: 'Fusionnée',
-      copyCheckoutTitle: 'Copier git fetch & checkout',
-      copied: 'Copié',
+      openPRBtn: 'Ouvrir une pull request',
+      commentsLabel: (n) => `${n} comm.`,
+      tasksLabel: (done, total) => `${done}/${total} tâches`,
+      targetLabel: 'vers',
+      approvalsTitle: 'Approbations',
+      waitingTooLongHint: 'En attente depuis longtemps',
+      openPRModalTitle: 'Ouvrir une pull request',
+      fromBranchLabel: 'Depuis la branche',
+      intoBranchLabel: 'Vers la branche',
+      prTitleLabel: 'Titre',
+      prTitlePlaceholder: 'feat(ENG-241): retry exponentiel sur les webhooks',
+      prDescriptionLabel: 'Description',
+      prDescriptionPlaceholder: 'Contexte, résumé technique des changements et vérifications...',
+      reviewBeforeSend: 'Vérifier avant envoi',
+      confirmPRTitle: 'Confirmer la création de la pull request Bitbucket',
+      prCreatedToast: (num) => `Pull request #${num} envoyée sur Bitbucket.`,
+      reviewUpdatedToast: (num, state) => `PR #${num} marquée « ${state} ».`,
+      confirmReviewTitle: 'Confirmer la mise à jour de revue Bitbucket',
       checkoutBtn: 'Checkout',
-      openInBitbucketAria: (num) => `Ouvrir PR #${num} dans Bitbucket`,
-      toggleChecklistAria: 'Afficher la checklist de review',
-      checklistHeading: 'Checklist de revue locale',
+      copied: 'Copié',
+      checklistHeading: 'Checklist de revue',
       checklistItems: {
         testsChecked: 'Tests unitaires et cas nominaux vérifiés',
         edgeCases: 'Cas limites et gestion des erreurs couverts',
         security: 'Validation des entrées et absence de fuite de secrets',
         readability: 'Lisibilité, nommage et découpage propres',
       },
-      removeBtn: 'Retirer',
-      teamFallback: 'Équipe',
+      openInBitbucketAria: (num) => `Ouvrir PR #${num} sur Bitbucket`,
       me: 'Moi',
+    },
+    work: {
+      gitCardTitle: 'Git',
+      currentBranchLabel: 'Branche courante',
+      lastUpdateLabel: 'Dernière mise à jour',
+      fetchBtn: 'Fetch',
+      fetchingToast: 'git fetch origin exécuté.',
+      changedFilesTitle: 'Fichiers modifiés',
+      noChangedFiles: 'Copie de travail propre.',
+      localKeepOut: 'local, ne pas commiter',
+      myBranchesTitle: 'Mes branches',
+      noBranches: 'Aucune branche locale suivie.',
+      startWorkTitle: 'Démarrer un ticket',
+      ticketField: 'Ticket',
+      selectTicketPlaceholder: 'Choisir un ticket Jira...',
+      shortNameField: 'Nom court',
+      shortNamePlaceholder: 'webhook-retry',
+      fromReleaseField: 'Depuis la release',
+      commandPreviewLabel: 'Aperçu de la commande',
+      createBranchBtn: 'Créer la branche',
+      branchCreatedToast: (branch) => `Branche ${branch} créée et activée.`,
+      switchBranchTitle: 'Changer de branche',
+      switchBranchBtn: 'Basculer',
+      switchedBranchToast: (branch) => `Basculé sur ${branch}.`,
+      checksTitle: 'Vérifications',
+      libraryField: 'Librairie',
+      optionalTestFileField: 'Fichier de test (optionnel)',
+      optionalTestFilePlaceholder: 'src/webhooks/retryPolicy.spec.ts',
+      runLocalTitle: "Lancer l'app en local",
+      versionField: 'Version',
+      startAppBtn: 'Démarrer',
+      stopAppBtn: 'Arrêter',
+      runLocalHelp:
+        "Démarre l'instance locale avec la version indiquée et diffuse les logs dans le panneau Jobs.",
+      appStartedToast: (version) => `Application locale démarrée (${version}).`,
+      appStoppedToast: 'Application locale arrêtée.',
+      jobsTitle: 'Jobs',
+      noJobs: 'Aucun job exécuté pour le moment.',
+      stopJobBtn: 'Arrêter',
+      jobStartedToast: (title) => `Job lancé : ${title}`,
+      jobStoppedToast: (title) => `Job arrêté : ${title}`,
+      errorLoadMsg: 'Impossible de charger l’état Git local.',
+      selectJobHint: 'Sélectionnez un job pour afficher sa console.',
+    },
+    notes: {
+      handoffGroup: 'Notes de passation',
+      dailyGroup: 'Notes quotidiennes',
+      emptyNotes: 'Aucun fichier de note.',
+      errorLoadMsg: 'Impossible de charger les fichiers de notes.',
+      newNoteBtn: 'Nouvelle note',
+      copyCommitBtn: 'Copier commandes commit',
+      copyPRTitleBtn: 'Copier titre PR',
+      copyPRDescBtn: 'Copier description PR',
+      openPRWithItBtn: 'Ouvrir une PR avec',
+      saveBtn: 'Enregistrer',
+      titlePlaceholder: 'Titre de la note',
+      editorPlaceholder: 'Écrivez vos notes techniques, commandes commit ou contexte PR...',
+      savedToast: (name) => `${name} enregistré.`,
+      copiedCommitToast: 'Commandes commit copiées.',
+      copiedPRTitleToast: 'Titre de PR copié.',
+      copiedPRDescToast: 'Description de PR copiée.',
+      nothingToCopyToast: 'Aucun contenu défini pour cette action dans cette note.',
+      selectNoteHint: 'Sélectionnez une note à gauche pour commencer.',
+      newHandoffTitle: 'Nouvelle note de passation',
     },
     claude: {
       builderTitle: 'Préparer une session Claude Code',
@@ -587,39 +779,60 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       promptPRLine: 'Pull Request Bitbucket',
       promptDiffLine: 'Diff à inspecter',
       promptLinkedJiraLine: 'Ticket Jira associé',
+      consoleTitle: 'Console interactive Claude Code CLI',
+      consoleDesc:
+        'Exécutez votre CLI local claude directement depuis le navigateur avec contexte Jira/Bitbucket et suivi multi-tours.',
+      cliReady: 'CLI connecté',
+      cliUnavailable: 'CLI non détecté sur cet hôte',
+      cliChecking: 'Vérification du CLI...',
+      cliRefreshAria: 'Vérifier la disponibilité de Claude CLI',
+      workspaceRootOption: 'Racine du workspace',
+      repoLabel: 'Dépôt local',
+      permissionLabel: 'Permissions',
+      permPlan: 'Plan (lecture)',
+      permDefault: 'Standard',
+      permAcceptEdits: 'Auto-éditions',
+      newSessionBtn: 'Nouvelle session',
+      sessionActiveLabel: 'Session active',
+      runBtn: 'Exécuter',
+      runningBtn: 'Exécution...',
+      stopBtn: 'Arrêter',
+      shortcutHint: 'Ctrl/Cmd + Entrée pour envoyer',
+      emptyReadyTitle: 'Claude Code CLI prêt dans ce workspace.',
+      emptyReadyDesc:
+        'Sélectionnez un ticket Jira ou une PR Bitbucket ci-dessus, ou saisissez directement votre prompt ci-dessous.',
+      emptyUnavailableTitle: 'Binaire « claude » introuvable sur cet hôte.',
+      emptyUnavailableDesc:
+        'Pour interagir en direct depuis le navigateur, lancez DevFlow localement sur votre poste après avoir installé Claude Code CLI :',
+      showCliPreview: 'Voir la commande CLI',
+      hideCliPreview: 'Masquer la commande CLI',
+      loadIntoComposer: 'Recharger',
+      youLabel: 'vous',
+      claudeLabel: 'claude',
+      errorLabel: 'erreur',
+      stoppedNotice: 'Exécution interrompue.',
+      cliNotInstalledHint:
+        'Installez Claude Code localement puis exécutez DevFlow sur votre machine (npm run dev).',
     },
     settings: {
-      connectionsTitle: 'Connexions serveur Jira & Bitbucket',
-      connectionsDesc:
-        'Les identifiants restent exclusivement côté serveur dans vos variables d’environnement et ne transitent jamais par le navigateur.',
+      connectionsTitle: 'Connexions',
+      connectionsDesc: 'État des connexions locales configurées sur votre environnement.',
       checkBtn: 'Vérifier',
-      jiraTitle: 'Jira Cloud (REST API v3)',
-      jiraConfigured: (host) => `Hôte configuré : ${host}`,
-      jiraMissing: 'Variables requises : JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN',
-      bitbucketTitle: 'Bitbucket Cloud (API 2.0)',
-      bitbucketConfigured: (workspace, count) =>
-        `Workspace : ${workspace}${
-          count > 0 ? ` · ${count} dépôt(s) filtré(s)` : ' · Dépôts récents automatiques'
-        }`,
-      bitbucketMissing:
-        'Variables requises : BITBUCKET_WORKSPACE, BITBUCKET_USERNAME, BITBUCKET_APP_PASSWORD',
-      configured: 'Configuré',
-      notConfigured: 'Non configuré',
-      envTemplateIntro: 'Modèle à ajouter dans votre fichier local',
-      envTemplateSuffix: '(ou dans les Secrets)',
-      copied: 'Copié',
-      copyEnv: 'Copier .env',
+      jiraTitle: 'Jira',
+      bitbucketTitle: 'Bitbucket',
+      connected: 'Connecté',
+      notConnected: 'Non connecté',
       languageTitle: "Langue de l'interface",
       languageDesc: 'Basculez à tout moment entre le français et l’anglais.',
       frenchLabel: 'Français',
       englishLabel: 'English',
       localDataTitle: 'Données locales du poste',
       localDataDesc:
-        'Vos tâches quotidiennes, notes de standup, tickets suivis, checklists de PR et recettes Claude Code sont stockés localement dans votre navigateur.',
+        'Vos tâches, notes, tickets suivis, checklists de PR et recettes sont stockés localement dans votre navigateur.',
       exportBtn: 'Exporter en JSON',
       importBtn: 'Importer une sauvegarde',
-      resetBtn: 'Réinitialiser les données locales',
-      confirmResetBtn: 'Confirmer la suppression',
+      resetBtn: 'Réinitialiser les données',
+      confirmResetBtn: 'Confirmer',
       cancelBtn: 'Annuler',
       importInvalid: 'Fichier JSON invalide.',
       importSuccess: 'Sauvegarde importée avec succès.',
@@ -629,16 +842,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
   en: {
     docTitle: 'DevFlow — Developer Daily Workspace',
     nav: {
-      daily: 'Daily',
-      dailyBreadcrumb: 'Daily Flow',
-      jira: 'Jira Tickets',
-      jiraBreadcrumb: 'Jira Tickets',
-      bitbucket: 'Bitbucket PRs',
-      bitbucketBreadcrumb: 'Bitbucket PRs',
+      daily: 'Home',
+      dailyBreadcrumb: 'Home',
+      jira: 'Jira',
+      jiraBreadcrumb: 'Jira',
+      bitbucket: 'Pull requests',
+      bitbucketBreadcrumb: 'Pull requests',
+      work: 'Work',
+      workBreadcrumb: 'Work',
+      notes: 'Notes',
+      notesBreadcrumb: 'Notes',
       claude: 'Claude Code',
       claudeBreadcrumb: 'Claude Code',
-      settings: 'Connections',
-      settingsBreadcrumb: 'Connections & Local',
+      settings: 'Settings',
+      settingsBreadcrumb: 'Settings',
       openNav: 'Open navigation',
       closeNav: 'Close navigation',
       mainNavLabel: 'Primary navigation',
@@ -654,9 +871,28 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     headerActions: {
       newTask: 'New task',
       trackTicket: 'Track ticket',
-      trackPR: 'Track PR',
+      openPR: 'Open a pull request',
+      fetchGit: 'Fetch',
+      newNote: 'New note',
       copyCommand: 'Copy command',
       exportJson: 'Export JSON',
+    },
+    common: {
+      cancel: 'Cancel',
+      send: 'Send',
+      save: 'Save',
+      copy: 'Copy',
+      copied: 'Copied',
+      close: 'Close',
+      retry: 'Retry',
+      confirmSubtitle: 'Nothing is sent until you press Send.',
+      loadingList: 'Loading items...',
+      errorBannerTitle: 'Unable to load this list.',
+      previewStateLabel: 'State',
+      stateNormal: 'Data',
+      stateLoading: 'Loading',
+      stateEmpty: 'Empty',
+      stateError: 'Error',
     },
     relativeDate: {
       recent: 'Recent',
@@ -691,10 +927,27 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       chore: 'Chore',
     },
     prStatus: {
-      pending: 'Awaiting review',
+      pending: 'Pending',
       approved: 'Approved',
-      changes_requested: 'Changes requested',
+      changes_requested: 'Needs work',
       merged: 'Merged',
+    },
+    myReviewStates: {
+      to_review: 'To review',
+      approved_by_me: 'Approved by me',
+      needs_work: 'Needs work',
+    },
+    branchStates: {
+      not_pushed: 'Not pushed',
+      to_push: 'To push',
+      pushed: 'Pushed',
+      merged: 'Merged',
+    },
+    jobStatuses: {
+      running: 'Running',
+      passed: 'Passed',
+      failed: 'Failed',
+      stopped: 'Stopped',
     },
     claudeModes: {
       implement: 'Implement',
@@ -716,16 +969,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Draft a clear Bitbucket Pull Request description in English: Jira context, technical summary of changes, potential risks, and test checklist.',
     },
     daily: {
-      kpiLabel: 'Daily summary metrics',
-      tasksToday: 'Today’s tasks',
-      noPriorities: 'No priorities set',
-      remaining: (n) => `${n} remaining`,
-      activeJiraTickets: 'Active Jira tickets',
-      inProgressCount: (n) => `${n} in progress`,
-      prsToReview: 'PRs to review',
-      pendingCount: (n) => `${n} pending`,
-      myOpenPRs: 'My open PRs',
-      approvedCount: (n) => `${n} approved`,
+      kpiLabel: 'Overview metrics',
+      tileOpenTickets: 'My open tickets',
+      tileInCodeReview: 'In code review',
+      tileMyOpenPRs: 'My open pull requests',
+      tilePRsToReview: 'Pull requests to review',
+      tileBranchesNotPushed: 'Branches not pushed',
+      tileFilesToCommit: 'Files to commit',
+      dailyNoteTitle: 'Daily note',
+      dailyNoteDesc: 'Ready-made Yesterday / Today / Blockers note you can edit, copy, and save.',
+      dailyNoteSavedToast: 'Daily note saved.',
+      dailyNoteCopiedToast: 'Daily note copied to clipboard.',
       prioritiesTitle: 'Today’s priorities',
       prioritiesDesc: 'Organize your engineering tasks, code reviews, and daily follow-ups.',
       filterAll: 'All',
@@ -739,145 +993,192 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       addBtn: 'Add',
       emptyTasks: 'Your daily list is empty.',
       emptyFilteredTasks: 'No tasks match this filter.',
-      emptyTasksHint:
-        'Add your first priority above or send a ticket directly from the Jira tab.',
+      emptyTasksHint: 'Add your first priority above.',
       markTodo: 'Mark as open',
       markDone: 'Mark as done',
       deleteTask: 'Delete task',
-      radarTitle: 'Jira & Bitbucket Radar',
-      radarDesc: 'Quick access to active tickets and pending code reviews.',
-      radarEmptyTitle: 'No active tickets or pending PR reviews right now.',
-      radarEmptyDesc:
-        'Track items locally or connect your Jira and Bitbucket workspaces via .env.',
-      manageTickets: 'Manage tickets',
-      prToReviewTag: 'PR to review',
-      reviewBtn: 'Review',
+      radarTitle: 'Jira & PRs quick access',
+      radarDesc: 'Your active tickets and pending code reviews.',
+      radarEmptyTitle: 'No active tickets or pending reviews.',
+      radarEmptyDesc: 'Everything is caught up right now.',
+      manageTickets: 'Open Jira',
+      prToReviewTag: 'To review',
+      reviewBtn: 'Claude Code',
       focusTitle: 'Focus Session',
       pause: 'Pause',
       start: 'Start',
       resetTimer: 'Reset timer',
       sessionContext: 'Session context',
       freeWork: 'Free work / Exploration',
-      standupTitle: 'Standup Notes',
-      copied: 'Copied',
-      copySummary: 'Copy summary',
-      yesterday: 'Yesterday',
-      today: 'Today',
-      blockers: 'Blockers',
-      yesterdayPlaceholder: '- Wrapped up the billing webhook PR...',
-      todayPlaceholder: '- Work on current Jira ticket + review 2 PRs...',
-      blockersPlaceholder: '- Waiting on API sign-off or no blockers',
-      standupNothing: '- Nothing to report',
-      standupPlanning: '- Planning in progress',
-      standupNoBlockers: '- None',
     },
     jira: {
-      connectedPrefix: 'Connected to',
-      serverSyncActive: 'Server sync active',
-      localModePrefix:
-        'Local mode active · To automatically sync your Jira Cloud tickets, configure',
-      localModeMiddle: 'in',
-      localModeLink: 'Connections & Local',
+      sprintsLabel: 'Sprints',
+      allSprints: 'All sprints',
+      sprintActive: 'Active',
+      sprintFuture: 'Future',
+      sprintEnds: 'Ends',
+      pastEndDate: 'Past end date',
       syncing: 'Syncing...',
-      syncBtn: 'Sync Jira',
+      syncBtn: 'Sync',
       syncNetworkError: 'Network error while syncing with Jira.',
       formTitle: 'Track a new Jira ticket',
       cancel: 'Cancel',
       keyLabel: 'Jira key *',
       titleLabel: 'Ticket summary *',
-      titlePlaceholder: 'Fix OAuth token refresh race condition on client portal',
+      titlePlaceholder: 'Fix OAuth token refresh race condition',
       typeLabel: 'Type',
+      componentLabel: 'Component',
+      sprintLabel: 'Sprint',
       priorityLabel: 'Priority',
       statusLabel: 'Status',
       urlLabel: 'Jira URL (optional)',
-      notesLabel: 'Technical notes (injected into Claude Code)',
-      notesPlaceholder: 'Affected files, acceptance criteria, API constraints...',
+      notesLabel: 'Technical notes',
+      notesPlaceholder: 'Affected files, acceptance criteria...',
       suggestedBranch: 'Suggested branch:',
-      saveTicket: 'Save ticket',
-      searchPlaceholder: 'Filter by key, summary, or branch...',
+      saveTicket: 'Save',
+      searchPlaceholder: 'Filter by key, title, component, or sprint...',
       searchAria: 'Search Jira tickets',
       filterAll: 'All',
-      emptyTitle: 'No Jira tickets tracked yet.',
+      emptyTitle: 'No tickets in this view.',
       emptySearchTitle: 'No tickets match your search.',
-      emptyDesc:
-        'Add a ticket locally to prepare your git branch and Claude Code session, or connect Jira Cloud via .env.',
-      addFirstBtn: 'Add first ticket',
-      priorityWord: (label) => `${label} priority`,
-      statusAria: (key) => `Status for ticket ${key}`,
-      copyBranchTitle: 'Copy git checkout -b',
-      copied: 'Copied',
-      branchBtn: 'Branch',
-      addToDailyTitle: 'Add to today’s priorities',
-      openInJiraAria: (key) => `Open ${key} in Jira`,
-      toggleNotesAria: 'Toggle technical notes',
-      gitBranchLabel: 'Git branch',
-      copyBranchAria: 'Copy branch command',
-      jiraLinkLabel: 'Jira link',
-      devNotesLabel: 'Engineering notes (automatically injected into Claude Code)',
-      devNotesPlaceholder: 'Acceptance criteria, impacted endpoints, notes...',
-      sourceLabel: 'Source:',
-      sourceJira: 'Jira Cloud',
-      sourceLocal: 'Local tracking',
-      removeBtn: 'Remove from list',
+      emptyDesc: 'Add a ticket or adjust your active filters.',
+      addFirstBtn: 'Add ticket',
+      errorLoadMsg: 'Unable to fetch Jira tickets right now.',
+      colKey: 'Key',
+      colTitle: 'Ticket',
+      colType: 'Type',
+      colComponent: 'Component',
+      colStatus: 'Status',
+      colSprint: 'Sprint',
+      colUpdated: 'Last update',
+      colActions: 'Actions',
+      actionStart: 'Start',
+      actionMove: 'Move',
+      actionSprint: 'Sprint',
+      actionNotes: 'Notes',
+      moveModalTitle: 'Move ticket',
+      moveModalSubtitle: (key) => `Choose the new status for ${key}.`,
+      chooseNewStatus: 'New status',
+      continueToConfirm: 'Continue',
+      confirmMoveTitle: 'Confirm Jira status update',
+      sprintModalTitle: 'Add to sprint',
+      sprintModalSubtitle: (key) => `Choose the target sprint for ${key}.`,
+      chooseSprint: 'Target sprint',
+      confirmSprintTitle: 'Confirm Jira sprint update',
+      doneLast14Days: 'Done in the last 14 days',
+      doneEmpty: 'No tickets completed in the last 14 days.',
+      noSprint: 'Backlog (no sprint)',
+      movedToast: (key, status) => `Ticket ${key} moved to "${status}".`,
+      sprintUpdatedToast: (key, sprint) => `Ticket ${key} added to ${sprint}.`,
+      ticketAddedToast: (key) => `Ticket ${key} added.`,
       me: 'Me',
     },
     bitbucket: {
-      connectedPrefix: 'Bitbucket workspace',
-      serverSyncActive: 'Server sync active',
-      localModePrefix:
-        'Local mode active · To automatically fetch your Bitbucket Pull Requests, set',
-      localModeMiddle: 'in',
-      localModeLink: 'Connections & Local',
+      sectionMine: 'Mine (open)',
+      sectionToReview: 'To review',
+      sectionRecentlyMerged: 'Recently merged',
+      emptyMine: 'No open pull requests authored by you.',
+      emptyToReview: 'No pull requests waiting for your review.',
+      emptyMerged: 'No pull requests merged recently.',
+      errorLoadMsg: 'Unable to fetch Bitbucket pull requests.',
+      searchPlaceholder: 'Filter by number, title, target branch, or repo...',
+      searchAria: 'Search pull requests',
+      syncBtn: 'Sync',
       syncing: 'Syncing...',
-      syncBtn: 'Sync Bitbucket',
       syncNetworkError: 'Network error while syncing with Bitbucket.',
-      formTitle: 'Track a Bitbucket Pull Request',
-      cancel: 'Cancel',
-      repoLabel: 'Repository *',
-      prNumLabel: 'PR #',
-      titleLabel: 'PR title *',
-      titlePlaceholder: 'feat(ENG-241): exponential backoff on Stripe webhooks',
-      roleLabel: 'Role',
-      roleReviewer: 'To review',
-      roleAuthor: 'My PR (author)',
-      authorLabel: 'Author',
-      sourceBranchLabel: 'Source branch',
-      targetBranchLabel: 'Target branch',
-      linkedTicketLabel: 'Linked Jira ticket (optional)',
-      urlLabel: 'Bitbucket URL (optional)',
-      savePR: 'Save PR',
-      searchPlaceholder: 'Filter by repo, title, author, or branch...',
-      searchAria: 'Search Pull Requests',
-      tabToReview: 'To review',
-      tabMine: 'My PRs',
-      tabAll: 'All',
-      tabMerged: 'Merged',
-      emptyTitle: 'No Bitbucket Pull Requests tracked yet.',
-      emptyTabTitle: 'No PRs in this view.',
-      emptyDesc:
-        'Track a PR locally with its review checklist, or connect your Bitbucket workspace via .env.',
-      addFirstBtn: 'Add Pull Request',
-      checklistCount: (n) => `Checklist ${n}/4`,
-      statusAria: (num) => `Review status for PR #${num}`,
-      statusOptionPending: 'Pending',
-      statusOptionApproved: 'Approved',
-      statusOptionChanges: 'Changes req.',
-      statusOptionMerged: 'Merged',
-      copyCheckoutTitle: 'Copy git fetch & checkout',
-      copied: 'Copied',
+      openPRBtn: 'Open a pull request',
+      commentsLabel: (n) => `${n} comments`,
+      tasksLabel: (done, total) => `${done}/${total} tasks`,
+      targetLabel: 'into',
+      approvalsTitle: 'Approvals',
+      waitingTooLongHint: 'Waiting too long',
+      openPRModalTitle: 'Open a pull request',
+      fromBranchLabel: 'From branch',
+      intoBranchLabel: 'Into branch',
+      prTitleLabel: 'Title',
+      prTitlePlaceholder: 'feat(ENG-241): exponential backoff on Stripe webhooks',
+      prDescriptionLabel: 'Description',
+      prDescriptionPlaceholder: 'Context, technical summary of changes, and verification steps...',
+      reviewBeforeSend: 'Review before sending',
+      confirmPRTitle: 'Confirm Bitbucket pull request',
+      prCreatedToast: (num) => `Pull request #${num} sent to Bitbucket.`,
+      reviewUpdatedToast: (num, state) => `PR #${num} marked as "${state}".`,
+      confirmReviewTitle: 'Confirm Bitbucket review update',
       checkoutBtn: 'Checkout',
-      openInBitbucketAria: (num) => `Open PR #${num} in Bitbucket`,
-      toggleChecklistAria: 'Toggle review checklist',
-      checklistHeading: 'Local review checklist',
+      copied: 'Copied',
+      checklistHeading: 'Review checklist',
       checklistItems: {
         testsChecked: 'Unit tests and happy paths verified',
         edgeCases: 'Edge cases and error handling covered',
         security: 'Input validation and no leaked secrets',
         readability: 'Clean naming, structure, and readability',
       },
-      removeBtn: 'Remove',
-      teamFallback: 'Team',
+      openInBitbucketAria: (num) => `Open PR #${num} in Bitbucket`,
       me: 'Me',
+    },
+    work: {
+      gitCardTitle: 'Git',
+      currentBranchLabel: 'Current branch',
+      lastUpdateLabel: 'Last update',
+      fetchBtn: 'Fetch',
+      fetchingToast: 'git fetch origin completed.',
+      changedFilesTitle: 'Changed files',
+      noChangedFiles: 'Working tree clean.',
+      localKeepOut: 'local, keep out',
+      myBranchesTitle: 'My branches',
+      noBranches: 'No local branches tracked.',
+      startWorkTitle: 'Start work on a ticket',
+      ticketField: 'Ticket',
+      selectTicketPlaceholder: 'Choose a Jira ticket...',
+      shortNameField: 'Short name',
+      shortNamePlaceholder: 'webhook-retry',
+      fromReleaseField: 'From release',
+      commandPreviewLabel: 'Command preview',
+      createBranchBtn: 'Create branch',
+      branchCreatedToast: (branch) => `Created and switched to ${branch}.`,
+      switchBranchTitle: 'Switch branch',
+      switchBranchBtn: 'Switch',
+      switchedBranchToast: (branch) => `Switched to ${branch}.`,
+      checksTitle: 'Checks',
+      libraryField: 'Library',
+      optionalTestFileField: 'Optional test file',
+      optionalTestFilePlaceholder: 'src/webhooks/retryPolicy.spec.ts',
+      runLocalTitle: 'Run the app locally',
+      versionField: 'Version',
+      startAppBtn: 'Start',
+      stopAppBtn: 'Stop',
+      runLocalHelp:
+        'Launches the local build with the specified version and streams logs to the Jobs panel.',
+      appStartedToast: (version) => `Local app started (${version}).`,
+      appStoppedToast: 'Local app stopped.',
+      jobsTitle: 'Jobs',
+      noJobs: 'No jobs run yet.',
+      stopJobBtn: 'Stop',
+      jobStartedToast: (title) => `Started job: ${title}`,
+      jobStoppedToast: (title) => `Stopped job: ${title}`,
+      errorLoadMsg: 'Unable to load local Git status.',
+      selectJobHint: 'Select a job to view its console output.',
+    },
+    notes: {
+      handoffGroup: 'Hand-off notes',
+      dailyGroup: 'Daily notes',
+      emptyNotes: 'No note files yet.',
+      errorLoadMsg: 'Unable to load note files.',
+      newNoteBtn: 'New note',
+      copyCommitBtn: 'Copy commit commands',
+      copyPRTitleBtn: 'Copy PR title',
+      copyPRDescBtn: 'Copy PR description',
+      openPRWithItBtn: 'Open PR with it',
+      saveBtn: 'Save',
+      titlePlaceholder: 'Note title',
+      editorPlaceholder: 'Write technical notes, commit commands, or PR context...',
+      savedToast: (name) => `${name} saved.`,
+      copiedCommitToast: 'Commit commands copied.',
+      copiedPRTitleToast: 'PR title copied.',
+      copiedPRDescToast: 'PR description copied.',
+      nothingToCopyToast: 'Nothing defined for this action in the selected note.',
+      selectNoteHint: 'Select a note on the left to start editing.',
+      newHandoffTitle: 'New hand-off note',
     },
     claude: {
       builderTitle: 'Build a Claude Code session',
@@ -924,39 +1225,60 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       promptPRLine: 'Bitbucket Pull Request',
       promptDiffLine: 'Diff to inspect',
       promptLinkedJiraLine: 'Linked Jira ticket',
+      consoleTitle: 'Interactive Claude Code CLI Console',
+      consoleDesc:
+        'Run your local claude CLI directly from the web with Jira/Bitbucket context and multi-turn session resume.',
+      cliReady: 'CLI ready',
+      cliUnavailable: 'CLI not detected on this host',
+      cliChecking: 'Checking CLI...',
+      cliRefreshAria: 'Check Claude CLI availability',
+      workspaceRootOption: 'Workspace root',
+      repoLabel: 'Local repo',
+      permissionLabel: 'Permissions',
+      permPlan: 'Plan (read-only)',
+      permDefault: 'Standard',
+      permAcceptEdits: 'Auto-edits',
+      newSessionBtn: 'New session',
+      sessionActiveLabel: 'Active session',
+      runBtn: 'Run',
+      runningBtn: 'Running...',
+      stopBtn: 'Stop',
+      shortcutHint: 'Ctrl/Cmd + Enter to run',
+      emptyReadyTitle: 'Claude Code CLI is ready in this workspace.',
+      emptyReadyDesc:
+        'Attach a Jira ticket or Bitbucket PR above, or type your prompt directly below to stream responses live.',
+      emptyUnavailableTitle: 'Local "claude" binary not found on this host.',
+      emptyUnavailableDesc:
+        'To interact live from the browser, run DevFlow locally on your dev machine with Claude Code CLI installed:',
+      showCliPreview: 'Show CLI command',
+      hideCliPreview: 'Hide CLI command',
+      loadIntoComposer: 'Load',
+      youLabel: 'you',
+      claudeLabel: 'claude',
+      errorLabel: 'error',
+      stoppedNotice: 'Run stopped.',
+      cliNotInstalledHint:
+        'Install Claude Code locally and run DevFlow on your machine (npm run dev).',
     },
     settings: {
-      connectionsTitle: 'Jira & Bitbucket server connections',
-      connectionsDesc:
-        'Credentials stay strictly on the server in your environment variables and are never sent to the browser.',
+      connectionsTitle: 'Connections',
+      connectionsDesc: 'Status of your local Jira and Bitbucket connections.',
       checkBtn: 'Check',
-      jiraTitle: 'Jira Cloud (REST API v3)',
-      jiraConfigured: (host) => `Configured host: ${host}`,
-      jiraMissing: 'Required variables: JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN',
-      bitbucketTitle: 'Bitbucket Cloud (API 2.0)',
-      bitbucketConfigured: (workspace, count) =>
-        `Workspace: ${workspace}${
-          count > 0 ? ` · ${count} filtered repo(s)` : ' · Automatic recent repos'
-        }`,
-      bitbucketMissing:
-        'Required variables: BITBUCKET_WORKSPACE, BITBUCKET_USERNAME, BITBUCKET_APP_PASSWORD',
-      configured: 'Configured',
-      notConfigured: 'Not configured',
-      envTemplateIntro: 'Template to add to your local',
-      envTemplateSuffix: 'file (or Secrets)',
-      copied: 'Copied',
-      copyEnv: 'Copy .env',
+      jiraTitle: 'Jira',
+      bitbucketTitle: 'Bitbucket',
+      connected: 'Connected',
+      notConnected: 'Not connected',
       languageTitle: 'Interface language',
       languageDesc: 'Switch between French and English at any time.',
       frenchLabel: 'Français',
       englishLabel: 'English',
       localDataTitle: 'Local workspace data',
       localDataDesc:
-        'Your daily tasks, standup notes, tracked tickets, PR checklists, and Claude Code recipes are stored locally in your browser.',
+        'Your tasks, notes, tracked tickets, PR checklists, and recipes are stored locally in your browser.',
       exportBtn: 'Export JSON',
       importBtn: 'Import backup',
       resetBtn: 'Reset local data',
-      confirmResetBtn: 'Confirm reset',
+      confirmResetBtn: 'Confirm',
       cancelBtn: 'Cancel',
       importInvalid: 'Invalid JSON file.',
       importSuccess: 'Backup imported successfully.',

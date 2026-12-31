@@ -1,9 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
-  Copy,
   Download,
   RefreshCw,
   Trash2,
@@ -23,30 +21,6 @@ interface SettingsViewProps {
   onResetWorkspace: () => void;
 }
 
-const ENV_TEMPLATE_FR = `# Jira Cloud REST API v3
-JIRA_BASE_URL=https://votre-equipe.atlassian.net
-JIRA_EMAIL=prenom.nom@entreprise.com
-JIRA_API_TOKEN=votre_token_atlassian
-
-# Bitbucket Cloud API 2.0
-BITBUCKET_WORKSPACE=votre-workspace
-BITBUCKET_USERNAME=votre-identifiant-bitbucket
-BITBUCKET_APP_PASSWORD=votre_app_password
-# Optionnel : liste de dépôts séparés par des virgules
-BITBUCKET_REPOS=api-core,web-app`;
-
-const ENV_TEMPLATE_EN = `# Jira Cloud REST API v3
-JIRA_BASE_URL=https://your-team.atlassian.net
-JIRA_EMAIL=name@company.com
-JIRA_API_TOKEN=your_atlassian_api_token
-
-# Bitbucket Cloud API 2.0
-BITBUCKET_WORKSPACE=your-workspace
-BITBUCKET_USERNAME=your-bitbucket-username
-BITBUCKET_APP_PASSWORD=your_app_password
-# Optional: comma-separated list of repository slugs
-BITBUCKET_REPOS=api-core,web-app`;
-
 export function SettingsView({
   lang,
   onChangeLang,
@@ -58,25 +32,13 @@ export function SettingsView({
   onResetWorkspace,
 }: SettingsViewProps) {
   const s = TRANSLATIONS[lang].settings;
-  const envTemplate = lang === 'en' ? ENV_TEMPLATE_EN : ENV_TEMPLATE_FR;
 
-  const [copiedEnv, setCopiedEnv] = useState(false);
   const [importFeedback, setImportFeedback] = useState<{
     ok: boolean;
     message: string;
   } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleCopyEnv = async () => {
-    try {
-      await navigator.clipboard.writeText(envTemplate);
-      setCopiedEnv(true);
-      window.setTimeout(() => setCopiedEnv(false), 1800);
-    } catch {
-      // ignore
-    }
-  };
 
   const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -93,6 +55,81 @@ export function SettingsView({
 
   return (
     <div className="space-y-8 max-w-4xl">
+      {/* Simple Connections Card — no password or token fields */}
+      <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+              {s.connectionsTitle}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {s.connectionsDesc}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onRefreshStatus}
+            disabled={checkingStatus}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${checkingStatus ? 'animate-spin' : ''}`} />
+            {s.checkBtn}
+          </button>
+        </div>
+
+        <div className="divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
+              {s.jiraTitle}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 ${
+                integrationStatus.jira.configured
+                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+              }`}
+            >
+              {integrationStatus.jira.configured ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {s.connected}
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  {s.notConnected}
+                </>
+              )}
+            </span>
+          </div>
+
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
+              {s.bitbucketTitle}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 ${
+                integrationStatus.bitbucket.configured
+                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+              }`}
+            >
+              {integrationStatus.bitbucket.configured ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {s.connected}
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  {s.notConnected}
+                </>
+              )}
+            </span>
+          </div>
+        </div>
+      </section>
+
       {/* Language preference */}
       <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -125,126 +162,6 @@ export function SettingsView({
           >
             {s.englishLabel}
           </button>
-        </div>
-      </section>
-
-      {/* Server-side API connection status */}
-      <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
-              {s.connectionsTitle}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {s.connectionsDesc}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onRefreshStatus}
-            disabled={checkingStatus}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${checkingStatus ? 'animate-spin' : ''}`} />
-            {s.checkBtn}
-          </button>
-        </div>
-
-        <div className="divide-y divide-slate-200 dark:divide-slate-800">
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                {s.jiraTitle}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {integrationStatus.jira.configured
-                  ? s.jiraConfigured(integrationStatus.jira.host)
-                  : s.jiraMissing}
-              </p>
-            </div>
-            <span
-              className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
-                integrationStatus.jira.configured
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              {integrationStatus.jira.configured ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  {s.configured}
-                </>
-              ) : (
-                <>
-                  <AlertCircle className="w-4 h-4" />
-                  {s.notConfigured}
-                </>
-              )}
-            </span>
-          </div>
-
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                {s.bitbucketTitle}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {integrationStatus.bitbucket.configured
-                  ? s.bitbucketConfigured(
-                      integrationStatus.bitbucket.workspace,
-                      integrationStatus.bitbucket.reposCount
-                    )
-                  : s.bitbucketMissing}
-              </p>
-            </div>
-            <span
-              className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
-                integrationStatus.bitbucket.configured
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              {integrationStatus.bitbucket.configured ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  {s.configured}
-                </>
-              ) : (
-                <>
-                  <AlertCircle className="w-4 h-4" />
-                  {s.notConfigured}
-                </>
-              )}
-            </span>
-          </div>
-        </div>
-
-        <div className="p-5 border-t border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              {s.envTemplateIntro} <span className="font-mono">.env</span> {s.envTemplateSuffix}
-            </p>
-            <button
-              type="button"
-              onClick={handleCopyEnv}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              {copiedEnv ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  {s.copied}
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  {s.copyEnv}
-                </>
-              )}
-            </button>
-          </div>
-          <pre className="p-4 rounded-md bg-slate-900 dark:bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed">
-            {envTemplate}
-          </pre>
         </div>
       </section>
 
