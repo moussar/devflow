@@ -1,0 +1,6 @@
+{
+  "name": "DevFlow",
+  "description": "Application web locale pour organiser votre quotidien de développeur avec Jira, Bitbucket et Claude Code.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
