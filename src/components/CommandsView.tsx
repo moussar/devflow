@@ -17,6 +17,7 @@ import { TRANSLATIONS, type Language } from '../lib/i18n';
 
 interface CommandsViewProps {
   lang: Language;
+  showStatePreviewBar?: boolean;
   commands: DevCommandItem[];
   availableBranches: string[];
   onTogglePin: (id: string) => void;
@@ -48,6 +49,7 @@ export function resolveCommandTemplate(
 
 export function CommandsView({
   lang,
+  showStatePreviewBar = true,
   commands,
   availableBranches,
   onTogglePin,
@@ -60,7 +62,8 @@ export function CommandsView({
 
   const [search, setSearch] = useState('');
   const [activeFamily, setActiveFamily] = useState<CommandFamily | 'all'>('all');
-  const [listState, setListState] = useState<ListPreviewState>('normal');
+  const [rawListState, setListState] = useState<ListPreviewState>('normal');
+  const listState: ListPreviewState = showStatePreviewBar ? rawListState : 'normal';
   const [fieldOverrides, setFieldOverrides] = useState<
     Record<string, Partial<Record<CommandFieldKey, string>>>
   >({});
@@ -282,32 +285,34 @@ export function CommandsView({
           </button>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-md">
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1.5">
-            {cm.previewStateLabel}:
-          </span>
-          {(
-            [
-              ['normal', cm.stateNormal],
-              ['loading', cm.stateLoading],
-              ['empty', cm.stateEmpty],
-              ['error', cm.stateError],
-            ] as const
-          ).map(([val, label]) => (
-            <button
-              key={val}
-              type="button"
-              onClick={() => setListState(val)}
-              className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
-                listState === val
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {showStatePreviewBar && (
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-md">
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1.5">
+              {cm.previewStateLabel}:
+            </span>
+            {(
+              [
+                ['normal', cm.stateNormal],
+                ['loading', cm.stateLoading],
+                ['empty', cm.stateEmpty],
+                ['error', cm.stateError],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setListState(val)}
+                className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                  listState === val
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Family filter strip */}

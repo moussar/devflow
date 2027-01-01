@@ -6,6 +6,8 @@ import type {
   CommandRunStatus,
   DailyTask,
   GitBranchState,
+  KnowledgeCategory,
+  KnowledgeEntryKind,
   MyPRReviewState,
   PRBuildStatus,
   PRChecklist,
@@ -33,6 +35,8 @@ export interface Translations {
     commandsBreadcrumb: string;
     notes: string;
     notesBreadcrumb: string;
+    knowledge: string;
+    knowledgeBreadcrumb: string;
     claude: string;
     claudeBreadcrumb: string;
     settings: string;
@@ -57,6 +61,7 @@ export interface Translations {
     fetchGit: string;
     openPalette: string;
     newNote: string;
+    newKnowledge: string;
     copyCommand: string;
     exportJson: string;
   };
@@ -97,6 +102,8 @@ export interface Translations {
   commandFamilies: Record<CommandFamily, string>;
   commandFieldLabels: Record<CommandFieldKey, string>;
   commandRunStatuses: Record<CommandRunStatus, string>;
+  knowledgeKinds: Record<KnowledgeEntryKind, string>;
+  knowledgeCategories: Record<KnowledgeCategory, string>;
   claudeModes: Record<ClaudeMode, string>;
   claudeModeDefaults: Record<ClaudeMode, string>;
   daily: {
@@ -358,6 +365,51 @@ export interface Translations {
     selectNoteHint: string;
     newHandoffTitle: string;
   };
+  knowledge: {
+    searchPlaceholder: string;
+    searchAria: string;
+    filterAll: string;
+    filterDocs: string;
+    filterLinks: string;
+    allCategories: string;
+    addBtn: string;
+    pinnedGroup: string;
+    allEntriesGroup: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    errorLoadMsg: string;
+    selectEntryHint: string;
+    modePreview: string;
+    modeEdit: string;
+    modalTitle: string;
+    kindLabel: string;
+    categoryLabel: string;
+    titleLabel: string;
+    titlePlaceholder: string;
+    spaceLabel: string;
+    spacePlaceholder: string;
+    urlLabel: string;
+    urlOptionalLabel: string;
+    urlPlaceholder: string;
+    invalidUrlError: string;
+    tagsLabel: string;
+    tagsPlaceholder: string;
+    contentLabel: string;
+    contentPlaceholder: string;
+    createBtn: string;
+    openLinkBtn: string;
+    copyUrlBtn: string;
+    copyContentBtn: string;
+    deleteBtn: string;
+    confirmDeleteBtn: string;
+    pinAria: string;
+    unpinAria: string;
+    savedToast: (title: string) => string;
+    createdToast: (title: string) => string;
+    deletedToast: string;
+    copiedUrlToast: string;
+    copiedContentToast: string;
+  };
   claude: {
     builderTitle: string;
     builderDesc: string;
@@ -455,6 +507,199 @@ export interface Translations {
     importSuccess: string;
     importReadError: string;
   };
+  v2: {
+    designLabel: string;
+    v1Short: string;
+    v2Short: string;
+    designCardTitle: string;
+    designCardDesc: string;
+    v1Label: string;
+    v2Label: string;
+    groupDaily: string;
+    groupDelivery: string;
+    groupDocsAi: string;
+    groupSystem: string;
+    projectLabel: string;
+    branchLabel: string;
+    switchedProjectToast: (name: string) => string;
+    previewStatesTitle: string;
+    previewStatesDesc: string;
+    previewStatesOn: string;
+    previewStatesOff: string;
+    workTabGit: string;
+    workTabChecks: string;
+    workTabRun: string;
+    stickyConsoleHint: string;
+    localEnvTitle: string;
+    localEnvDesc: string;
+    jiraClickHint: string;
+    drawerTitle: string;
+    drawerBranch: string;
+    drawerLinkedPRs: string;
+    drawerNoLinkedPRs: string;
+    drawerRelatedDocs: string;
+    drawerNoRelatedDocs: string;
+    drawerNotes: string;
+    drawerNoNotes: string;
+    drawerQuickActions: string;
+    drawerOpenClaude: string;
+    drawerCopyBranch: string;
+    drawerBranchCopied: string;
+    drawerOpenPR: string;
+    drawerOpenDoc: string;
+    palettePlaceholder: string;
+    paletteTabAll: string;
+    paletteTabCommands: string;
+    paletteTabTickets: string;
+    paletteTabPRs: string;
+    paletteTabKnowledge: string;
+    paletteTabNotes: string;
+    paletteTabNav: string;
+    paletteGroupCommands: string;
+    paletteGroupTickets: string;
+    paletteGroupPRs: string;
+    paletteGroupKnowledge: string;
+    paletteGroupNotes: string;
+    paletteGroupNav: string;
+    paletteEmpty: string;
+    paletteHint: string;
+    homePinnedDocsTitle: string;
+    homeViewAllDocs: string;
+    homeFocusCompactLabel: string;
+  };
+  v3: {
+    v3Short: string;
+    v3Label: string;
+    designCardDesc: string;
+    agentsNavLabel: string;
+    agentsBreadcrumb: string;
+    // Mission flow strip
+    missionLabel: string;
+    missionStepJira: string;
+    missionStepBranch: string;
+    missionStepAgent: string;
+    missionStepVerify: string;
+    missionStepPR: string;
+    startMissionBtn: string;
+    activeMissionBadge: string;
+    handoffToPRBtn: string;
+    missionStartedToast: (key: string) => string;
+    // AI Agents Hub (Claude Code + OpenCode)
+    agentsTitle: string;
+    agentsSubtitle: string;
+    providerLabel: string;
+    claudeCodeName: string;
+    openCodeName: string;
+    modelLabel: string;
+    sessionsStripTitle: string;
+    newWorktreeSessionBtn: string;
+    sessionStatusLabels: Record<'planning' | 'editing' | 'reviewing' | 'waiting' | 'done', string>;
+    contextPackTitle: string;
+    contextPackDesc: string;
+    ctxJiraChip: string;
+    ctxNxChip: string;
+    ctxRoboHydraChip: string;
+    ctxRulesChip: string;
+    ctxFailureChip: string;
+    presetPlan: string;
+    presetImplement: string;
+    presetFixJest: string;
+    presetReviewPR: string;
+    presetRoboHydra: string;
+    switchProviderHint: string;
+    simulatedReplyNotice: string;
+    openInClaudeBtn: string;
+    openInOpenCodeBtn: string;
+    // RoboHydra Mock Studio
+    roboHydraTitle: string;
+    roboHydraDesc: string;
+    roboHydraRunning: string;
+    roboHydraStopped: string;
+    roboHydraStartBtn: string;
+    roboHydraStopBtn: string;
+    roboHydraScenarioLabel: string;
+    roboHydraScenarios: Record<'happy_path' | '3ds_challenge' | 'gateway_500' | 'empty_state' | 'slow_network', string>;
+    roboHydraRoutesTitle: string;
+    roboHydraColMethod: string;
+    roboHydraColRoute: string;
+    roboHydraColStatus: string;
+    roboHydraColDelay: string;
+    roboHydraColActive: string;
+    roboHydraAskAgentBtn: string;
+    roboHydraSwitchedToast: (scenario: string) => string;
+    // Nx + Jest Verify & Auto-Fix loop
+    nxMatrixTitle: string;
+    nxMatrixSubtitle: (base: string) => string;
+    nxCacheHit: string;
+    nxFreshRun: string;
+    nxRunAffectedBtn: string;
+    failingJestTitle: string;
+    failingJestEmpty: string;
+    rerunSpecBtn: string;
+    fixWithClaudeBtn: string;
+    fixWithOpenCodeBtn: string;
+    writeJestTestsBtn: string;
+    specRerunToast: (file: string) => string;
+    // Bitbucket PR Review Cockpit & Readiness Gate
+    reviewCockpitBtn: string;
+    reviewCockpitTitle: string;
+    reviewRunWithLabel: string;
+    reviewRefreshBtn: string;
+    reviewCopyComment: string;
+    reviewCommentCopied: string;
+    reviewOpenInHub: string;
+    reviewAffectedLibs: string;
+    reviewFindingsTitle: string;
+    readinessTitle: string;
+    readinessNx: string;
+    readinessJest: string;
+    readinessRoboHydra: string;
+    readinessJira: string;
+    readinessAppendBtn: string;
+    // Knowledge Agent Rules
+    agentRulesBanner: string;
+    agentRulesInjectedBadge: string;
+    // My PR Feedback Loop (Bitbucket)
+    prFeedbackBtn: (openCount: number) => string;
+    prFeedbackTitle: string;
+    prFeedbackEmpty: string;
+    prFeedbackResolvedBadge: string;
+    prFeedbackOpenBadge: string;
+    prFeedbackResolveBtn: string;
+    prFeedbackReopenBtn: string;
+    prFeedbackResolvedToast: string;
+    prFeedbackReopenedToast: string;
+    // Agent Diff & Handoff Review
+    tabConsole: string;
+    tabReviewChanges: string;
+    changesSubtitle: string;
+    keepFileBtn: string;
+    revertFileBtn: string;
+    keptBadge: string;
+    revertedBadge: string;
+    copyCommitBtn: string;
+    commitCopiedToast: string;
+    openPRWithChangesBtn: string;
+    changesRevertedToast: (file: string) => string;
+    changesKeptToast: (file: string) => string;
+    // Release Sync & Conflict Assist
+    releaseSyncTitle: string;
+    releaseSyncDesc: string;
+    targetReleaseLabel: string;
+    rebaseBtn: (branch: string) => string;
+    cherryPickTargetLabel: string;
+    cherryPickBtn: (branch: string) => string;
+    simulateConflictBtn: string;
+    conflictsDetectedTitle: string;
+    resolveWithClaudeBtn: string;
+    resolveWithOpenCodeBtn: string;
+    markConflictsResolvedBtn: string;
+    rebaseStartedToast: (branch: string) => string;
+    cherryPickStartedToast: (branch: string) => string;
+    // Auto-Standup Draft
+    autoDraftStandupBtn: string;
+    autoDraftStandupToast: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Language, Translations> = {
@@ -473,6 +718,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       commandsBreadcrumb: 'Commandes',
       notes: 'Notes',
       notesBreadcrumb: 'Notes',
+      knowledge: 'Connaissances',
+      knowledgeBreadcrumb: 'Connaissances',
       claude: 'Claude Code',
       claudeBreadcrumb: 'Claude Code',
       settings: 'Paramètres',
@@ -497,6 +744,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       fetchGit: 'Fetch',
       openPalette: 'Palette Ctrl+K',
       newNote: 'Nouvelle note',
+      newKnowledge: 'Ajouter une ressource',
       copyCommand: 'Copier la commande',
       exportJson: 'Exporter JSON',
     },
@@ -596,6 +844,21 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       passed: 'Réussi',
       failed: 'Échec',
       running: 'En cours',
+    },
+    knowledgeKinds: {
+      confluence: 'Confluence',
+      wiki: 'Note Wiki',
+      link: 'Lien',
+      agent_rules: 'Règles Agents',
+    },
+    knowledgeCategories: {
+      architecture: 'Architecture',
+      confluence: 'Confluence',
+      runbook: 'Runbook',
+      api: 'API & Contrats',
+      onboarding: 'Onboarding',
+      links: 'Outils & Liens',
+      agent_rules: 'CLAUDE.md / AGENTS.md',
     },
     claudeModes: {
       implement: 'Implémenter',
@@ -881,6 +1144,51 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       selectNoteHint: 'Sélectionnez une note à gauche pour commencer.',
       newHandoffTitle: 'Nouvelle note de passation',
     },
+    knowledge: {
+      searchPlaceholder: 'Rechercher une page Confluence, note wiki, lien ou tag...',
+      searchAria: 'Rechercher dans la base de connaissances',
+      filterAll: 'Tout',
+      filterDocs: 'Wiki & Confluence',
+      filterLinks: 'Liens',
+      allCategories: 'Toutes les catégories',
+      addBtn: 'Ajouter',
+      pinnedGroup: 'Épinglés',
+      allEntriesGroup: 'Base du projet',
+      emptyTitle: 'Aucune ressource trouvée.',
+      emptyDesc: 'Sauvegardez un lien, une page Confluence ou une note wiki autour du projet.',
+      errorLoadMsg: 'Impossible de charger la base de connaissances.',
+      selectEntryHint: 'Sélectionnez une page ou un lien à gauche pour le consulter ou le modifier.',
+      modePreview: 'Lecture',
+      modeEdit: 'Éditer',
+      modalTitle: 'Ajouter à la base de connaissances',
+      kindLabel: 'Type de ressource',
+      categoryLabel: 'Catégorie',
+      titleLabel: 'Titre *',
+      titlePlaceholder: 'Ex. Architecture Webhooks ou Dashboard Grafana',
+      spaceLabel: 'Espace / Source (optionnel)',
+      spacePlaceholder: 'ENG · Confluence, Wiki interne, API Docs...',
+      urlLabel: 'URL du lien *',
+      urlOptionalLabel: 'Lien source Confluence / Wiki (optionnel)',
+      urlPlaceholder: 'https://votre-equipe.atlassian.net/wiki/...',
+      invalidUrlError: 'Veuillez saisir une URL valide commençant par http:// ou https://',
+      tagsLabel: 'Tags (séparés par des virgules)',
+      tagsPlaceholder: 'payments-api, confluence, runbook',
+      contentLabel: 'Contenu wiki / résumé',
+      contentPlaceholder: 'Collez le contenu de votre page Confluence, un runbook Markdown ou vos notes...',
+      createBtn: 'Enregistrer',
+      openLinkBtn: 'Ouvrir le lien',
+      copyUrlBtn: "Copier l'URL",
+      copyContentBtn: 'Copier le contenu',
+      deleteBtn: 'Supprimer',
+      confirmDeleteBtn: 'Confirmer',
+      pinAria: 'Épingler cette ressource',
+      unpinAria: 'Retirer des épinglés',
+      savedToast: (title) => `« ${title} » enregistré.`,
+      createdToast: (title) => `« ${title} » ajouté à la base de connaissances.`,
+      deletedToast: 'Ressource supprimée.',
+      copiedUrlToast: 'Lien copié dans le presse-papiers.',
+      copiedContentToast: 'Contenu copié dans le presse-papiers.',
+    },
     claude: {
       builderTitle: 'Préparer une session Claude Code',
       builderDesc:
@@ -985,6 +1293,210 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       importSuccess: 'Sauvegarde importée avec succès.',
       importReadError: 'Impossible de lire ce fichier JSON.',
     },
+    v2: {
+      designLabel: 'Design',
+      v1Short: 'V1',
+      v2Short: 'V2',
+      designCardTitle: "Version du design d'interface",
+      designCardDesc:
+        'Comparez instantanément le design initial (V1) et la version V2 (workflow complet React / Nx / Jest / RoboHydra + Claude Code & OpenCode).',
+      v1Label: 'V1 — Initial',
+      v2Label: 'V2 — Recommandé (Stack Agents)',
+      groupDaily: 'Quotidien',
+      groupDelivery: 'Livraison',
+      groupDocsAi: 'Docs & IA',
+      groupSystem: 'Système',
+      projectLabel: 'Projet actif',
+      branchLabel: 'Branche courante',
+      switchedProjectToast: (name) => `Projet actif : ${name}`,
+      previewStatesTitle: "Barre d'aperçu des états UI",
+      previewStatesDesc:
+        'Affiche les sélecteurs Données / Chargement / Vide / Erreur sur chaque écran pour les revues de design.',
+      previewStatesOn: 'Affichée',
+      previewStatesOff: 'Masquée',
+      workTabGit: 'Git & Branches',
+      workTabChecks: 'Vérifs & Couverture',
+      workTabRun: 'Lancer en local',
+      stickyConsoleHint: 'Sortie en direct toujours visible à droite',
+      localEnvTitle: 'Résumé environnement local',
+      localEnvDesc: 'Ports locaux et raccourcis actifs pour ce dépôt.',
+      jiraClickHint: 'Cliquez sur un ticket pour ouvrir le tiroir de détails.',
+      drawerTitle: 'Détail du ticket',
+      drawerBranch: 'Branche Git associée',
+      drawerLinkedPRs: 'Pull requests liées',
+      drawerNoLinkedPRs: 'Aucune pull request liée à ce ticket.',
+      drawerRelatedDocs: 'Connaissances & Confluence associées',
+      drawerNoRelatedDocs: 'Aucune page wiki ou lien associé à ce composant.',
+      drawerNotes: 'Notes techniques',
+      drawerNoNotes: 'Aucune note technique enregistrée sur ce ticket.',
+      drawerQuickActions: 'Actions rapides',
+      drawerOpenClaude: 'Ouvrir dans Claude Code',
+      drawerCopyBranch: 'Copier la branche',
+      drawerBranchCopied: 'Nom de branche copié.',
+      drawerOpenPR: 'Voir PR',
+      drawerOpenDoc: 'Ouvrir',
+      palettePlaceholder: 'Rechercher une commande, ticket Jira, PR, doc Confluence, note ou page...',
+      paletteTabAll: 'Tout',
+      paletteTabCommands: 'Commandes',
+      paletteTabTickets: 'Jira',
+      paletteTabPRs: 'PRs',
+      paletteTabKnowledge: 'Connaissances',
+      paletteTabNotes: 'Notes',
+      paletteTabNav: 'Navigation',
+      paletteGroupCommands: 'Commandes',
+      paletteGroupTickets: 'Tickets Jira',
+      paletteGroupPRs: 'Pull requests',
+      paletteGroupKnowledge: 'Connaissances & Confluence',
+      paletteGroupNotes: 'Notes',
+      paletteGroupNav: 'Aller vers',
+      paletteEmpty: 'Aucun résultat correspondant dans le workspace.',
+      paletteHint: '↑↓ naviguer · Entrée ouvrir/lancer · Échap fermer',
+      homePinnedDocsTitle: 'Connaissances épinglées',
+      homeViewAllDocs: 'Tout voir',
+      homeFocusCompactLabel: 'Focus',
+    },
+    v3: {
+      v3Short: 'V3',
+      v3Label: 'V3 — Stack Agents (Nx / RoboHydra)',
+      designCardDesc:
+        'Comparez instantanément V1 (initial), V2 (ergonomie générale) et V3 (workflow réel React/Nx/Jest/RoboHydra + Claude Code & OpenCode).',
+      agentsNavLabel: 'Agents IA',
+      agentsBreadcrumb: 'Agents IA (Claude & OpenCode)',
+      missionLabel: 'Mission active',
+      missionStepJira: '1. Jira AC',
+      missionStepBranch: '2. Branche / Worktree',
+      missionStepAgent: '3. Agent IA',
+      missionStepVerify: '4. Nx / Jest / RoboHydra',
+      missionStepPR: '5. Bitbucket PR',
+      startMissionBtn: 'Lancer la mission',
+      activeMissionBadge: 'Mission active',
+      handoffToPRBtn: 'Préparer la PR',
+      missionStartedToast: (key) => `Mission active définie sur ${key}`,
+      agentsTitle: 'Studio Agents IA',
+      agentsSubtitle:
+        'Pilotez Claude Code et OpenCode sur le même pack de contexte (Jira, Nx, RoboHydra, règles équipe).',
+      providerLabel: 'Agent actif',
+      claudeCodeName: 'Claude Code',
+      openCodeName: 'OpenCode',
+      modelLabel: 'Modèle',
+      sessionsStripTitle: 'Sessions parallèles / Worktrees',
+      newWorktreeSessionBtn: 'Nouvelle session',
+      sessionStatusLabels: {
+        planning: 'Plan',
+        editing: 'Édition',
+        reviewing: 'Revue',
+        waiting: 'En attente',
+        done: 'Terminé',
+      },
+      contextPackTitle: 'Pack de contexte injecté',
+      contextPackDesc: 'Activez les briques à transmettre automatiquement au prompt.',
+      ctxJiraChip: 'Ticket Jira & AC',
+      ctxNxChip: 'Libs Nx affectées',
+      ctxRoboHydraChip: 'Scénario RoboHydra',
+      ctxRulesChip: 'CLAUDE.md / AGENTS.md',
+      ctxFailureChip: 'Erreur Jest / Fichier',
+      presetPlan: 'Planifier Ticket',
+      presetImplement: 'Implémenter (React/Nx)',
+      presetFixJest: 'Corriger Jest',
+      presetReviewPR: 'Reviewer PR Bitbucket',
+      presetRoboHydra: 'Générer Mock RoboHydra',
+      switchProviderHint: 'Changer entre Claude Code et OpenCode conserve exactement ce contexte.',
+      simulatedReplyNotice: 'Aperçu design interactif (sortie simulée de la session agent)',
+      openInClaudeBtn: 'Claude Code',
+      openInOpenCodeBtn: 'OpenCode',
+      roboHydraTitle: 'Studio Mocks RoboHydra',
+      roboHydraDesc:
+        'Basculez les scénarios d’API et surcharges HTTP pour tester votre app React en local.',
+      roboHydraRunning: 'Actif',
+      roboHydraStopped: 'Arrêté',
+      roboHydraStartBtn: 'Démarrer RoboHydra',
+      roboHydraStopBtn: 'Arrêter',
+      roboHydraScenarioLabel: 'Scénario actif',
+      roboHydraScenarios: {
+        happy_path: 'Happy Path (200)',
+        '3ds_challenge': 'Challenge 3DS (202)',
+        gateway_500: 'Erreur Gateway 500/504',
+        empty_state: 'État vide (204)',
+        slow_network: 'Réseau lent (2s+)',
+      },
+      roboHydraRoutesTitle: 'Surcharges d’endpoints actives',
+      roboHydraColMethod: 'Méthode',
+      roboHydraColRoute: 'Route',
+      roboHydraColStatus: 'Statut',
+      roboHydraColDelay: 'Latence',
+      roboHydraColActive: 'Actif',
+      roboHydraAskAgentBtn: 'Générer un mock avec un agent',
+      roboHydraSwitchedToast: (scenario) => `Scénario RoboHydra activé : ${scenario}`,
+      nxMatrixTitle: 'Matrice Nx Affected',
+      nxMatrixSubtitle: (base) => `Projets impactés sur la branche courante vs origin/${base}`,
+      nxCacheHit: 'Nx cache',
+      nxFreshRun: 'Exécution locale',
+      nxRunAffectedBtn: 'nx affected (tout)',
+      failingJestTitle: 'Tests Jest en échec — boucle Auto-Fix',
+      failingJestEmpty: 'Aucun test Jest en échec sur les librairies affectées.',
+      rerunSpecBtn: 'Relancer',
+      fixWithClaudeBtn: 'Corriger (Claude)',
+      fixWithOpenCodeBtn: 'Corriger (OpenCode)',
+      writeJestTestsBtn: 'Écrire tests Jest',
+      specRerunToast: (file) => `Relance Jest lancée sur ${file}`,
+      reviewCockpitBtn: 'Cockpit Revue',
+      reviewCockpitTitle: 'Cockpit de Revue PR (IA)',
+      reviewRunWithLabel: 'Analyser avec',
+      reviewRefreshBtn: 'Relancer l’analyse',
+      reviewCopyComment: 'Copier commentaire',
+      reviewCommentCopied: 'Copié',
+      reviewOpenInHub: 'Ouvrir dans Studio Agents',
+      reviewAffectedLibs: 'Librairies Nx affectées',
+      reviewFindingsTitle: 'Points détectés (conventions équipe + diff)',
+      readinessTitle: 'Contrôle avant ouverture PR',
+      readinessNx: 'Nx affected vert (typecheck / lint / build)',
+      readinessJest: 'Tests Jest & couverture vérifiés',
+      readinessRoboHydra: 'Scénario RoboHydra testé en local',
+      readinessJira: 'Ticket Jira & critères d’acceptation liés',
+      readinessAppendBtn: 'Insérer la checklist dans la description',
+      agentRulesBanner:
+        'Les documents "Règles Agents" épinglés sont injectés automatiquement dans le pack de contexte Claude Code & OpenCode.',
+      agentRulesInjectedBadge: 'Auto-injecté dans Agents IA',
+      prFeedbackBtn: (openCount) =>
+        openCount > 0 ? `Retours (${openCount})` : 'Retours PR',
+      prFeedbackTitle: 'Commentaires non résolus sur ma PR',
+      prFeedbackEmpty: 'Tous les commentaires de revue sont résolus sur cette PR.',
+      prFeedbackResolvedBadge: 'Résolu',
+      prFeedbackOpenBadge: 'À traiter',
+      prFeedbackResolveBtn: 'Marquer résolu',
+      prFeedbackReopenBtn: 'Rouvrir',
+      prFeedbackResolvedToast: 'Commentaire marqué comme résolu.',
+      prFeedbackReopenedToast: 'Commentaire rouvert.',
+      tabConsole: 'Console Agent',
+      tabReviewChanges: 'Revoir les changements',
+      changesSubtitle:
+        'Vérifiez chaque fichier modifié par l’agent avant de commiter ou d’ouvrir la PR.',
+      keepFileBtn: 'Garder',
+      revertFileBtn: 'Annuler',
+      keptBadge: 'Conservé',
+      revertedBadge: 'Annulé',
+      copyCommitBtn: 'Copier commande commit',
+      commitCopiedToast: 'Commande git commit copiée.',
+      openPRWithChangesBtn: 'Ouvrir PR avec ces changements',
+      changesRevertedToast: (file) => `Modifications annulées sur ${file}.`,
+      changesKeptToast: (file) => `Modifications conservées sur ${file}.`,
+      releaseSyncTitle: 'Sync Release & Aide aux conflits',
+      releaseSyncDesc:
+        'Rebasez rapidement sur la release cible, cherry-pickez un correctif ou déléguez un conflit à un agent.',
+      targetReleaseLabel: 'Branche release cible',
+      rebaseBtn: (branch) => `Rebaser sur ${branch}`,
+      cherryPickTargetLabel: 'Cherry-pick vers',
+      cherryPickBtn: (branch) => `Cherry-pick → ${branch}`,
+      simulateConflictBtn: 'Aperçu conflit',
+      conflictsDetectedTitle: 'Conflits détectés lors du rebase',
+      resolveWithClaudeBtn: 'Résoudre (Claude)',
+      resolveWithOpenCodeBtn: 'Résoudre (OpenCode)',
+      markConflictsResolvedBtn: 'Marquer résolu',
+      rebaseStartedToast: (branch) => `Rebase lancé sur origin/${branch}.`,
+      cherryPickStartedToast: (branch) => `Cherry-pick lancé vers ${branch}.`,
+      autoDraftStandupBtn: "Rédiger depuis l'activité du jour",
+      autoDraftStandupToast: 'Brouillon de daily généré depuis vos tickets, PRs et branche.',
+    },
   },
   en: {
     docTitle: 'DevFlow — Developer Daily Workspace',
@@ -1001,6 +1513,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       commandsBreadcrumb: 'Commands',
       notes: 'Notes',
       notesBreadcrumb: 'Notes',
+      knowledge: 'Knowledge',
+      knowledgeBreadcrumb: 'Knowledge',
       claude: 'Claude Code',
       claudeBreadcrumb: 'Claude Code',
       settings: 'Settings',
@@ -1025,6 +1539,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       fetchGit: 'Fetch',
       openPalette: 'Command palette',
       newNote: 'New note',
+      newKnowledge: 'Add entry',
       copyCommand: 'Copy command',
       exportJson: 'Export JSON',
     },
@@ -1124,6 +1639,21 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       passed: 'Passed',
       failed: 'Failed',
       running: 'Running',
+    },
+    knowledgeKinds: {
+      confluence: 'Confluence',
+      wiki: 'Wiki note',
+      link: 'Link',
+      agent_rules: 'Agent Rules',
+    },
+    knowledgeCategories: {
+      architecture: 'Architecture',
+      confluence: 'Confluence',
+      runbook: 'Runbook',
+      api: 'API & Contracts',
+      onboarding: 'Onboarding',
+      links: 'Tools & Links',
+      agent_rules: 'CLAUDE.md / AGENTS.md',
     },
     claudeModes: {
       implement: 'Implement',
@@ -1409,6 +1939,51 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       selectNoteHint: 'Select a note on the left to start editing.',
       newHandoffTitle: 'New hand-off note',
     },
+    knowledge: {
+      searchPlaceholder: 'Search Confluence pages, wiki notes, links, or tags...',
+      searchAria: 'Search project knowledge base',
+      filterAll: 'All',
+      filterDocs: 'Wiki & Confluence',
+      filterLinks: 'Links',
+      allCategories: 'All categories',
+      addBtn: 'Add entry',
+      pinnedGroup: 'Pinned',
+      allEntriesGroup: 'Project knowledge',
+      emptyTitle: 'No knowledge entries found.',
+      emptyDesc: 'Save a project link, Confluence page excerpt, or wiki note to keep everything handy.',
+      errorLoadMsg: 'Unable to load the project knowledge base.',
+      selectEntryHint: 'Select a page or link on the left to view or edit it.',
+      modePreview: 'Read',
+      modeEdit: 'Edit',
+      modalTitle: 'Add to project knowledge',
+      kindLabel: 'Entry type',
+      categoryLabel: 'Category',
+      titleLabel: 'Title *',
+      titlePlaceholder: 'e.g. Webhook Architecture or Grafana Dashboard',
+      spaceLabel: 'Space / Source (optional)',
+      spacePlaceholder: 'ENG · Confluence, Internal Wiki, API Docs...',
+      urlLabel: 'Link URL *',
+      urlOptionalLabel: 'Confluence / Wiki source URL (optional)',
+      urlPlaceholder: 'https://your-team.atlassian.net/wiki/...',
+      invalidUrlError: 'Please enter a valid URL starting with http:// or https://',
+      tagsLabel: 'Tags (comma separated)',
+      tagsPlaceholder: 'payments-api, confluence, runbook',
+      contentLabel: 'Wiki content / summary',
+      contentPlaceholder: 'Paste Confluence content, write a Markdown runbook, or add link notes...',
+      createBtn: 'Save entry',
+      openLinkBtn: 'Open link',
+      copyUrlBtn: 'Copy URL',
+      copyContentBtn: 'Copy content',
+      deleteBtn: 'Delete',
+      confirmDeleteBtn: 'Confirm',
+      pinAria: 'Pin entry',
+      unpinAria: 'Unpin entry',
+      savedToast: (title) => `"${title}" saved.`,
+      createdToast: (title) => `"${title}" added to Knowledge.`,
+      deletedToast: 'Entry deleted.',
+      copiedUrlToast: 'Link copied to clipboard.',
+      copiedContentToast: 'Content copied to clipboard.',
+    },
     claude: {
       builderTitle: 'Build a Claude Code session',
       builderDesc:
@@ -1512,6 +2087,210 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       importInvalid: 'Invalid JSON file.',
       importSuccess: 'Backup imported successfully.',
       importReadError: 'Unable to read this JSON file.',
+    },
+    v2: {
+      designLabel: 'Design',
+      v1Short: 'V1',
+      v2Short: 'V2',
+      designCardTitle: 'Interface design version',
+      designCardDesc:
+        'Instantly compare the original layout (V1) with V2 (full React / Nx / Jest / RoboHydra workflow with Claude Code & OpenCode).',
+      v1Label: 'V1 — Original',
+      v2Label: 'V2 — Recommended (Agentic Stack)',
+      groupDaily: 'Daily',
+      groupDelivery: 'Delivery',
+      groupDocsAi: 'Docs & AI',
+      groupSystem: 'System',
+      projectLabel: 'Active project',
+      branchLabel: 'Current branch',
+      switchedProjectToast: (name) => `Active project: ${name}`,
+      previewStatesTitle: 'UI state preview bars',
+      previewStatesDesc:
+        'Show Data / Loading / Empty / Error state switches on every list for design review.',
+      previewStatesOn: 'Visible',
+      previewStatesOff: 'Hidden',
+      workTabGit: 'Git & Branches',
+      workTabChecks: 'Checks & Coverage',
+      workTabRun: 'Run locally',
+      stickyConsoleHint: 'Live output stays visible on the right',
+      localEnvTitle: 'Local environment summary',
+      localEnvDesc: 'Active local endpoints for this repository.',
+      jiraClickHint: 'Click any ticket row to open the detail drawer.',
+      drawerTitle: 'Ticket details',
+      drawerBranch: 'Linked Git branch',
+      drawerLinkedPRs: 'Linked pull requests',
+      drawerNoLinkedPRs: 'No pull request linked to this ticket yet.',
+      drawerRelatedDocs: 'Related Knowledge & Confluence',
+      drawerNoRelatedDocs: 'No wiki doc or link matched this component.',
+      drawerNotes: 'Technical notes',
+      drawerNoNotes: 'No technical notes saved for this ticket yet.',
+      drawerQuickActions: 'Quick actions',
+      drawerOpenClaude: 'Launch in Claude Code',
+      drawerCopyBranch: 'Copy branch',
+      drawerBranchCopied: 'Branch name copied.',
+      drawerOpenPR: 'Open PR',
+      drawerOpenDoc: 'Open',
+      palettePlaceholder: 'Search commands, Jira tickets, PRs, Confluence docs, notes, or screens...',
+      paletteTabAll: 'All',
+      paletteTabCommands: 'Commands',
+      paletteTabTickets: 'Jira',
+      paletteTabPRs: 'PRs',
+      paletteTabKnowledge: 'Knowledge',
+      paletteTabNotes: 'Notes',
+      paletteTabNav: 'Navigate',
+      paletteGroupCommands: 'Commands',
+      paletteGroupTickets: 'Jira tickets',
+      paletteGroupPRs: 'Pull requests',
+      paletteGroupKnowledge: 'Knowledge & Confluence',
+      paletteGroupNotes: 'Notes',
+      paletteGroupNav: 'Jump to screen',
+      paletteEmpty: 'No matching items in your workspace.',
+      paletteHint: '↑↓ navigate · Enter open/run · Esc close',
+      homePinnedDocsTitle: 'Pinned knowledge',
+      homeViewAllDocs: 'View all',
+      homeFocusCompactLabel: 'Focus',
+    },
+    v3: {
+      v3Short: 'V3',
+      v3Label: 'V3 — Agentic Stack (Nx / RoboHydra)',
+      designCardDesc:
+        'Instantly compare V1 (original), V2 (refined layout), and V3 (real React/Nx/Jest/RoboHydra workflow with Claude Code & OpenCode).',
+      agentsNavLabel: 'AI Agents',
+      agentsBreadcrumb: 'AI Agents (Claude & OpenCode)',
+      missionLabel: 'Active mission',
+      missionStepJira: '1. Jira AC',
+      missionStepBranch: '2. Branch / Worktree',
+      missionStepAgent: '3. AI Agent',
+      missionStepVerify: '4. Nx / Jest / RoboHydra',
+      missionStepPR: '5. Bitbucket PR',
+      startMissionBtn: 'Start mission',
+      activeMissionBadge: 'Active mission',
+      handoffToPRBtn: 'Handoff to PR',
+      missionStartedToast: (key) => `Active mission set to ${key}`,
+      agentsTitle: 'AI Agents Studio',
+      agentsSubtitle:
+        'Run Claude Code and OpenCode on the exact same Context Pack (Jira, Nx, RoboHydra, team rules).',
+      providerLabel: 'Active agent',
+      claudeCodeName: 'Claude Code',
+      openCodeName: 'OpenCode',
+      modelLabel: 'Model',
+      sessionsStripTitle: 'Parallel sessions / Worktrees',
+      newWorktreeSessionBtn: 'New session',
+      sessionStatusLabels: {
+        planning: 'Planning',
+        editing: 'Editing',
+        reviewing: 'Reviewing',
+        waiting: 'Waiting',
+        done: 'Done',
+      },
+      contextPackTitle: 'Injected Context Pack',
+      contextPackDesc: 'Toggle stack blocks to assemble into the agent prompt automatically.',
+      ctxJiraChip: 'Jira Ticket & AC',
+      ctxNxChip: 'Nx Affected Libs',
+      ctxRoboHydraChip: 'RoboHydra Scenario',
+      ctxRulesChip: 'CLAUDE.md / AGENTS.md',
+      ctxFailureChip: 'Jest Failure / File',
+      presetPlan: 'Plan Ticket',
+      presetImplement: 'Implement (React/Nx)',
+      presetFixJest: 'Fix Failing Jest',
+      presetReviewPR: 'Review Bitbucket PR',
+      presetRoboHydra: 'Scaffold RoboHydra Mock',
+      switchProviderHint: 'Switching between Claude Code and OpenCode keeps this exact Context Pack.',
+      simulatedReplyNotice: 'Interactive design preview (simulated agent session output)',
+      openInClaudeBtn: 'Claude Code',
+      openInOpenCodeBtn: 'OpenCode',
+      roboHydraTitle: 'RoboHydra Mock Studio',
+      roboHydraDesc:
+        'Switch API mock scenarios and HTTP overrides to verify edge cases in your local React app.',
+      roboHydraRunning: 'Running',
+      roboHydraStopped: 'Stopped',
+      roboHydraStartBtn: 'Start RoboHydra',
+      roboHydraStopBtn: 'Stop',
+      roboHydraScenarioLabel: 'Active scenario',
+      roboHydraScenarios: {
+        happy_path: 'Happy Path (200)',
+        '3ds_challenge': '3DS Challenge (202)',
+        gateway_500: '500/504 Gateway Error',
+        empty_state: 'Empty State (204)',
+        slow_network: 'Slow Network (2s+)',
+      },
+      roboHydraRoutesTitle: 'Active endpoint overrides',
+      roboHydraColMethod: 'Method',
+      roboHydraColRoute: 'Route',
+      roboHydraColStatus: 'Status',
+      roboHydraColDelay: 'Delay',
+      roboHydraColActive: 'On',
+      roboHydraAskAgentBtn: 'Generate mock with agent',
+      roboHydraSwitchedToast: (scenario) => `RoboHydra scenario active: ${scenario}`,
+      nxMatrixTitle: 'Nx Affected Matrix',
+      nxMatrixSubtitle: (base) => `Impacted projects on current branch vs origin/${base}`,
+      nxCacheHit: 'Nx cache',
+      nxFreshRun: 'Local run',
+      nxRunAffectedBtn: 'nx affected (all)',
+      failingJestTitle: 'Failing Jest Specs — Auto-Fix Loop',
+      failingJestEmpty: 'No failing Jest specs across affected libraries.',
+      rerunSpecBtn: 'Re-run',
+      fixWithClaudeBtn: 'Fix with Claude',
+      fixWithOpenCodeBtn: 'Fix with OpenCode',
+      writeJestTestsBtn: 'Write Jest tests',
+      specRerunToast: (file) => `Re-running Jest spec ${file}`,
+      reviewCockpitBtn: 'Review Cockpit',
+      reviewCockpitTitle: 'AI PR Review Cockpit',
+      reviewRunWithLabel: 'Analyze with',
+      reviewRefreshBtn: 'Re-run review',
+      reviewCopyComment: 'Copy comment',
+      reviewCommentCopied: 'Copied',
+      reviewOpenInHub: 'Open in AI Agents Studio',
+      reviewAffectedLibs: 'Affected Nx libraries',
+      reviewFindingsTitle: 'Findings (team rules + diff)',
+      readinessTitle: 'PR readiness pre-flight',
+      readinessNx: 'Nx affected green (typecheck / lint / build)',
+      readinessJest: 'Jest tests & coverage verified',
+      readinessRoboHydra: 'RoboHydra mock scenario verified locally',
+      readinessJira: 'Jira ticket & acceptance criteria linked',
+      readinessAppendBtn: 'Insert checklist into description',
+      agentRulesBanner:
+        'Pinned "Agent Rules" docs are automatically attached to your Claude Code & OpenCode Context Pack.',
+      agentRulesInjectedBadge: 'Auto-attached to AI Agents',
+      prFeedbackBtn: (openCount) =>
+        openCount > 0 ? `Feedback (${openCount})` : 'PR Feedback',
+      prFeedbackTitle: 'Unresolved comments on my PR',
+      prFeedbackEmpty: 'All reviewer comments are resolved on this PR.',
+      prFeedbackResolvedBadge: 'Resolved',
+      prFeedbackOpenBadge: 'Open',
+      prFeedbackResolveBtn: 'Mark resolved',
+      prFeedbackReopenBtn: 'Reopen',
+      prFeedbackResolvedToast: 'Comment marked as resolved.',
+      prFeedbackReopenedToast: 'Comment reopened.',
+      tabConsole: 'Agent Console',
+      tabReviewChanges: 'Review Changes',
+      changesSubtitle:
+        'Inspect every file edited by the agent across Nx libraries before committing or opening a PR.',
+      keepFileBtn: 'Keep',
+      revertFileBtn: 'Revert',
+      keptBadge: 'Kept',
+      revertedBadge: 'Reverted',
+      copyCommitBtn: 'Copy commit command',
+      commitCopiedToast: 'Git commit command copied.',
+      openPRWithChangesBtn: 'Open PR with changes',
+      changesRevertedToast: (file) => `Reverted changes in ${file}.`,
+      changesKeptToast: (file) => `Kept changes in ${file}.`,
+      releaseSyncTitle: 'Release Sync & Conflict Assist',
+      releaseSyncDesc:
+        'Rebase onto the active release branch, cherry-pick fixes across releases, or hand merge conflicts to an agent.',
+      targetReleaseLabel: 'Target release branch',
+      rebaseBtn: (branch) => `Rebase on ${branch}`,
+      cherryPickTargetLabel: 'Cherry-pick to',
+      cherryPickBtn: (branch) => `Cherry-pick → ${branch}`,
+      simulateConflictBtn: 'Preview conflict',
+      conflictsDetectedTitle: 'Merge conflicts detected during rebase',
+      resolveWithClaudeBtn: 'Resolve (Claude)',
+      resolveWithOpenCodeBtn: 'Resolve (OpenCode)',
+      markConflictsResolvedBtn: 'Mark resolved',
+      rebaseStartedToast: (branch) => `Rebasing current branch onto origin/${branch}.`,
+      cherryPickStartedToast: (branch) => `Cherry-picking commit onto ${branch}.`,
+      autoDraftStandupBtn: "Draft from today's activity",
+      autoDraftStandupToast: 'Daily note drafted from your tickets, PRs, and active branch.',
     },
   },
 };

@@ -1,11 +1,14 @@
 import type {
+  AgentWorktreeSession,
   BitbucketPR,
   ClaudePromptRecipe,
   ClaudeSessionLog,
   DailyTask,
+  DesignVersion,
   DevCommandItem,
   JiraSprint,
   JiraTicket,
+  KnowledgeEntry,
   NoteFile,
   StandupNotes,
   WorkState,
@@ -13,10 +16,15 @@ import type {
 import { getDefaultRecipes, TRANSLATIONS, type Language } from './i18n';
 import {
   INITIAL_AFFECTED_LIBRARIES,
+  INITIAL_AGENT_RULES_KNOWLEDGE,
+  INITIAL_AGENT_SESSIONS,
   INITIAL_COMMANDS,
   INITIAL_COVERAGE_BY_LIBRARY,
+  INITIAL_FAILING_JEST_SPECS,
+  INITIAL_KNOWLEDGE,
   INITIAL_NOTES,
   INITIAL_PRS,
+  INITIAL_ROBOHYDRA_STATE,
   INITIAL_SPRINTS,
   INITIAL_STANDUP,
   INITIAL_TASKS,
@@ -33,11 +41,17 @@ const KEYS = {
   work: 'devflow_work_state_v2',
   commands: 'devflow_commands_v1',
   notes: 'devflow_notes_files_v2',
+  knowledge: 'devflow_knowledge_v1',
   recipes: 'devflow_claude_recipes_v1',
   sessions: 'devflow_claude_sessions_v1',
   theme: 'devflow_theme_v1',
   language: 'devflow_lang_v1',
   zoom: 'devflow_zoom_v1',
+  designVersion: 'devflow_design_version_v2',
+  showPreviewStates: 'devflow_show_preview_states_v1',
+  activeProject: 'devflow_active_project_v1',
+  activeMissionTicket: 'devflow_active_mission_ticket_v1',
+  agentSessions: 'devflow_agent_sessions_v1',
 } as const;
 
 export function isSafeExternalUrl(raw: string): boolean {
@@ -118,22 +132,47 @@ export const storage = {
   getTickets: (): JiraTicket[] => loadJSON<JiraTicket[]>(KEYS.tickets, INITIAL_TICKETS),
   saveTickets: (tickets: JiraTicket[]) => saveJSON(KEYS.tickets, tickets),
 
-  getPRs: (): BitbucketPR[] => loadJSON<BitbucketPR[]>(KEYS.prs, INITIAL_PRS),
+  getPRs: (): BitbucketPR[] => {
+    const loaded = loadJSON<BitbucketPR[]>(KEYS.prs, INITIAL_PRS);
+    return loaded.map((pr) => {
+      if (pr.reviewComments) return pr;
+      const seedMatch = INITIAL_PRS.find((s) => s.id === pr.id);
+      return seedMatch?.reviewComments ? { ...pr, reviewComments: seedMatch.reviewComments } : pr;
+    });
+  },
   savePRs: (prs: BitbucketPR[]) => saveJSON(KEYS.prs, prs),
 
   getWorkState: (): WorkState => {
     const loaded = loadJSON<WorkState>(KEYS.work, INITIAL_WORK_STATE);
+    const hydratedAffected =
+      loaded.affectedLibraries && loaded.affectedLibraries.length > 0
+        ? loaded.affectedLibraries.map((lib) => {
+            const seedMatch = INITIAL_AFFECTED_LIBRARIES.find((s) => s.name === lib.name);
+            return {
+              ...lib,
+              nxCacheHit: lib.nxCacheHit ?? seedMatch?.nxCacheHit ?? false,
+              targets:
+                lib.targets ??
+                seedMatch?.targets ?? {
+                  typecheck: 'passed',
+                  lint: 'passed',
+                  jest: 'passed',
+                  build: 'passed',
+                },
+            };
+          })
+        : INITIAL_AFFECTED_LIBRARIES;
+
     return {
       ...INITIAL_WORK_STATE,
       ...loaded,
-      affectedLibraries:
-        loaded.affectedLibraries && loaded.affectedLibraries.length > 0
-          ? loaded.affectedLibraries
-          : INITIAL_AFFECTED_LIBRARIES,
+      affectedLibraries: hydratedAffected,
       coverageByLibrary:
         loaded.coverageByLibrary && Object.keys(loaded.coverageByLibrary).length > 0
           ? loaded.coverageByLibrary
           : INITIAL_COVERAGE_BY_LIBRARY,
+      roboHydra: loaded.roboHydra ?? INITIAL_ROBOHYDRA_STATE,
+      failingJestSpecs: loaded.failingJestSpecs ?? INITIAL_FAILING_JEST_SPECS,
     };
   },
   saveWorkState: (work: WorkState) => saveJSON(KEYS.work, work),
@@ -143,6 +182,16 @@ export const storage = {
 
   getNotes: (): NoteFile[] => loadJSON<NoteFile[]>(KEYS.notes, INITIAL_NOTES),
   saveNotes: (notes: NoteFile[]) => saveJSON(KEYS.notes, notes),
+
+  getKnowledge: (): KnowledgeEntry[] => {
+    const loaded = loadJSON<KnowledgeEntry[]>(KEYS.knowledge, INITIAL_KNOWLEDGE);
+    const hasAgentRules = loaded.some((item) => item.kind === 'agent_rules');
+    if (!hasAgentRules) {
+      return [...INITIAL_AGENT_RULES_KNOWLEDGE, ...loaded];
+    }
+    return loaded;
+  },
+  saveKnowledge: (entries: KnowledgeEntry[]) => saveJSON(KEYS.knowledge, entries),
 
   getRecipes: (lang: Language = 'fr'): ClaudePromptRecipe[] =>
     loadJSON<ClaudePromptRecipe[]>(KEYS.recipes, getDefaultRecipes(lang)),
@@ -201,4 +250,75 @@ export const storage = {
       // ignore
     }
   },
+
+  getDesignVersion: (): DesignVersion => {
+    try {
+      const saved = window.localStorage.getItem(KEYS.designVersion);
+      if (saved === 'v1') return 'v1';
+      if (saved === 'v2' || saved === 'v3') return 'v2';
+    } catch {
+      // ignore
+    }
+    return 'v2';
+  },
+  saveDesignVersion: (version: DesignVersion) => {
+    try {
+      window.localStorage.setItem(KEYS.designVersion, version);
+    } catch {
+      // ignore
+    }
+  },
+
+  getShowPreviewStates: (): boolean => {
+    try {
+      return window.localStorage.getItem(KEYS.showPreviewStates) === 'true';
+    } catch {
+      return false;
+    }
+  },
+  saveShowPreviewStates: (show: boolean) => {
+    try {
+      window.localStorage.setItem(KEYS.showPreviewStates, show ? 'true' : 'false');
+    } catch {
+      // ignore
+    }
+  },
+
+  getActiveProject: (): string => {
+    try {
+      const saved = window.localStorage.getItem(KEYS.activeProject);
+      if (saved) return saved;
+    } catch {
+      // ignore
+    }
+    return 'payments-monorepo';
+  },
+  saveActiveProject: (projectId: string) => {
+    try {
+      window.localStorage.setItem(KEYS.activeProject, projectId);
+    } catch {
+      // ignore
+    }
+  },
+
+  getActiveMissionTicket: (): string => {
+    try {
+      const saved = window.localStorage.getItem(KEYS.activeMissionTicket);
+      if (saved) return saved;
+    } catch {
+      // ignore
+    }
+    return 'seed-eng-241';
+  },
+  saveActiveMissionTicket: (ticketId: string) => {
+    try {
+      window.localStorage.setItem(KEYS.activeMissionTicket, ticketId);
+    } catch {
+      // ignore
+    }
+  },
+
+  getAgentSessions: (): AgentWorktreeSession[] =>
+    loadJSON<AgentWorktreeSession[]>(KEYS.agentSessions, INITIAL_AGENT_SESSIONS),
+  saveAgentSessions: (sessions: AgentWorktreeSession[]) => saveJSON(KEYS.agentSessions, sessions),
 };

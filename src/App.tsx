@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  BookOpen,
   CalendarCheck2,
+  ChevronRight,
   Command,
+  Compass,
   Copy,
   FileText,
+  FolderGit2,
   GitBranch,
   GitPullRequest,
   KanbanSquare,
   Languages,
+  Layers,
   Menu,
   Moon,
   Plus,
@@ -20,19 +25,23 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type {
+  AgentWorktreeSession,
   BitbucketPR,
   ClaudeLaunchTarget,
   ClaudePromptRecipe,
   ClaudeSessionLog,
   DailyTask,
+  DesignVersion,
   DevCommandItem,
   IntegrationStatus,
   JiraSprint,
   JiraTicket,
+  KnowledgeEntry,
   NavSection,
   NoteFile,
   OpenPRDraft,
   PendingConfirmation,
+  ProjectProfile,
   StandupNotes,
   ToastItem,
   WorkJob,
@@ -40,7 +49,9 @@ import type {
 } from './types';
 import { getTodayKey, storage } from './lib/storage';
 import {
+  INITIAL_AGENT_SESSIONS,
   INITIAL_COMMANDS,
+  INITIAL_KNOWLEDGE,
   INITIAL_NOTES,
   INITIAL_PRS,
   INITIAL_SPRINTS,
@@ -56,7 +67,9 @@ import { BitbucketView } from './components/BitbucketView';
 import { WorkView } from './components/WorkView';
 import { CommandsView } from './components/CommandsView';
 import { NotesView } from './components/NotesView';
+import { KnowledgeView } from './components/KnowledgeView';
 import { ClaudeCodeView } from './components/ClaudeCodeView';
+import { AgentStudioV3 } from './components/AgentStudioV3';
 import { SettingsView } from './components/SettingsView';
 import { ConfirmSendModal, OpenPRModal, ToastStack } from './components/ConfirmAndModals';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
@@ -68,12 +81,42 @@ const DEFAULT_RECIPE_IDS = new Set([
   'recipe-pr-desc',
 ]);
 
+const PROJECT_PROFILES: ProjectProfile[] = [
+  {
+    id: 'payments-monorepo',
+    name: 'payments-monorepo',
+    repo: 'devflow/payments-monorepo',
+    defaultRelease: 'release/2.19',
+  },
+  {
+    id: 'checkout-web',
+    name: 'checkout-web',
+    repo: 'devflow/checkout-web',
+    defaultRelease: 'release/4.8',
+  },
+  {
+    id: 'platform-infra',
+    name: 'platform-infra',
+    repo: 'devflow/platform-infra',
+    defaultRelease: 'main',
+  },
+];
+
 export default function App() {
   const [lang, setLang] = useState<Language>(() => storage.getLanguage());
   const [section, setSection] = useState<NavSection>('daily');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => storage.getTheme());
   const [zoom, setZoom] = useState<number>(() => storage.getZoom());
+  const [designVersion, setDesignVersion] = useState<DesignVersion>(() =>
+    storage.getDesignVersion()
+  );
+  const [showPreviewStates, setShowPreviewStates] = useState<boolean>(() =>
+    storage.getShowPreviewStates()
+  );
+  const [activeProjectId, setActiveProjectId] = useState<string>(() =>
+    storage.getActiveProject()
+  );
 
   const [tasks, setTasks] = useState<DailyTask[]>(() => storage.getTasks());
   const [standup, setStandup] = useState<StandupNotes>(() => storage.getStandup());
@@ -83,21 +126,32 @@ export default function App() {
   const [workState, setWorkState] = useState<WorkState>(() => storage.getWorkState());
   const [commands, setCommands] = useState<DevCommandItem[]>(() => storage.getCommands());
   const [notes, setNotes] = useState<NoteFile[]>(() => storage.getNotes());
+  const [knowledge, setKnowledge] = useState<KnowledgeEntry[]>(() => storage.getKnowledge());
   const [recipes, setRecipes] = useState<ClaudePromptRecipe[]>(() =>
     storage.getRecipes(storage.getLanguage())
   );
   const [sessions, setSessions] = useState<ClaudeSessionLog[]>(() => storage.getSessions());
+  const [activeMissionTicketId, setActiveMissionTicketId] = useState<string>(() =>
+    storage.getActiveMissionTicket()
+  );
+  const [worktreeSessions, setWorktreeSessions] = useState<AgentWorktreeSession[]>(() =>
+    storage.getAgentSessions()
+  );
 
   const [focusTaskSignal, setFocusTaskSignal] = useState(0);
   const [showAddTicketForm, setShowAddTicketForm] = useState(false);
   const [fetchSignal, setFetchSignal] = useState(0);
   const [newNoteSignal, setNewNoteSignal] = useState(0);
+  const [addKnowledgeSignal, setAddKnowledgeSignal] = useState(0);
   const [claudeCopySignal, setClaudeCopySignal] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const [claudeLaunchTarget, setClaudeLaunchTarget] = useState<ClaudeLaunchTarget | null>(null);
   const [workStartTicket, setWorkStartTicket] = useState<JiraTicket | null>(null);
+  const [workInitialTab, setWorkInitialTab] = useState<'git' | 'checks' | 'run' | null>(null);
   const [selectedNoteId, setSelectedNoteId] = useState<string>(() => storage.getNotes()[0]?.id || '');
+  const [initialOpenTicketId, setInitialOpenTicketId] = useState<string | null>(null);
+  const [initialKnowledgeId, setInitialKnowledgeId] = useState<string | null>(null);
 
   // Global confirmation popup, Open PR modal, and Toast notifications
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
@@ -160,6 +214,44 @@ export default function App() {
     storage.saveZoom(zoom);
   }, [zoom]);
 
+  useEffect(() => {
+    storage.saveDesignVersion(designVersion);
+  }, [designVersion]);
+
+  useEffect(() => {
+    storage.saveShowPreviewStates(showPreviewStates);
+  }, [showPreviewStates]);
+
+  useEffect(() => {
+    storage.saveActiveProject(activeProjectId);
+  }, [activeProjectId]);
+
+  const activeProject =
+    PROJECT_PROFILES.find((p) => p.id === activeProjectId) || PROJECT_PROFILES[0];
+  const isV2 = designVersion === 'v2';
+  const isV3 = designVersion === 'v2';
+  const showStatePreviewBar = !isV2 || showPreviewStates;
+  const activeMissionTicket =
+    tickets.find((tk) => tk.id === activeMissionTicketId) ||
+    tickets.find((tk) => tk.status === 'in_progress') ||
+    tickets[0] ||
+    null;
+
+  const handleOpenKnowledgeEntry = useCallback((entryId: string) => {
+    setInitialKnowledgeId(entryId);
+    setSection('knowledge');
+  }, []);
+
+  const handleOpenTicketFromPalette = useCallback((ticketId: string) => {
+    setInitialOpenTicketId(ticketId);
+    setSection('jira');
+  }, []);
+
+  const handleOpenNoteFromPalette = useCallback((noteId: string) => {
+    setSelectedNoteId(noteId);
+    setSection('notes');
+  }, []);
+
   const handleZoomOut = () => setZoom((z) => Math.max(80, z - 10));
   const handleZoomIn = () => setZoom((z) => Math.min(130, z + 10));
   const handleZoomReset = () => setZoom(100);
@@ -172,8 +264,13 @@ export default function App() {
   useEffect(() => storage.saveWorkState(workState), [workState]);
   useEffect(() => storage.saveCommands(commands), [commands]);
   useEffect(() => storage.saveNotes(notes), [notes]);
+  useEffect(() => storage.saveKnowledge(knowledge), [knowledge]);
   useEffect(() => storage.saveRecipes(recipes), [recipes]);
   useEffect(() => storage.saveSessions(sessions), [sessions]);
+  useEffect(() => {
+    if (activeMissionTicketId) storage.saveActiveMissionTicket(activeMissionTicketId);
+  }, [activeMissionTicketId]);
+  useEffect(() => storage.saveAgentSessions(worktreeSessions), [worktreeSessions]);
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
@@ -388,6 +485,38 @@ export default function App() {
     setOpenPRModalOpen(true);
   };
 
+  const handleStartMission = (ticket: JiraTicket) => {
+    setActiveMissionTicketId(ticket.id);
+    notify('success', t.v3.missionStartedToast(ticket.key));
+  };
+
+  const handleHandoffTicketToPR = (ticket: JiraTicket) => {
+    const affectedList = (workState.affectedLibraries || [])
+      .map((lib) => `- \`${lib.name}\``)
+      .join('\n');
+    const scenarioId = workState.roboHydra?.scenario ?? 'happy_path';
+    const scenarioLabel = t.v3.roboHydraScenarios[scenarioId];
+    const roboPort = workState.roboHydra?.port ?? 3001;
+    handleOpenPRModal({
+      sourceBranch: ticket.branch || workState.currentBranch,
+      targetBranch: activeProject.defaultRelease,
+      title: `feat(${ticket.key}): ${ticket.title}`,
+      repo: activeProject.name,
+      ticketKey: ticket.key,
+      description: [
+        `## Jira Context`,
+        `Ticket: **${ticket.key}** — ${ticket.title}`,
+        ticket.notes ? `\n${ticket.notes}` : '',
+        `\n## Affected Nx Libraries`,
+        affectedList || '- none',
+        `\n## Local Verification`,
+        `- RoboHydra scenario: \`${scenarioLabel}\` (port ${roboPort})`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    });
+  };
+
   const handleSubmitNewPR = (draft: OpenPRDraft) => {
     const nextNumber =
       prs.reduce((max, p) => (p.number > max ? p.number : max), 400) + 1;
@@ -540,6 +669,25 @@ export default function App() {
     [lang, notify]
   );
 
+  const handleAddKnowledge = (data: Omit<KnowledgeEntry, 'id' | 'updatedAt'>): string => {
+    const id = `kb-${crypto.randomUUID().slice(0, 8)}`;
+    const next: KnowledgeEntry = {
+      ...data,
+      id,
+      updatedAt: new Date().toISOString(),
+    };
+    setKnowledge((prev) => [next, ...prev]);
+    return id;
+  };
+
+  const handleUpdateKnowledge = (id: string, patch: Partial<KnowledgeEntry>) => {
+    setKnowledge((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  };
+
+  const handleDeleteKnowledge = (id: string) => {
+    setKnowledge((prev) => prev.filter((item) => item.id !== id));
+  };
+
   const handleExportWorkspace = () => {
     const payload = {
       version: 2,
@@ -552,6 +700,7 @@ export default function App() {
       workState,
       commands,
       notes,
+      knowledge,
       recipes,
       sessions,
     };
@@ -584,6 +733,7 @@ export default function App() {
       }
       if (Array.isArray(parsed.commands)) setCommands(parsed.commands as DevCommandItem[]);
       if (Array.isArray(parsed.notes)) setNotes(parsed.notes as NoteFile[]);
+      if (Array.isArray(parsed.knowledge)) setKnowledge(parsed.knowledge as KnowledgeEntry[]);
       if (Array.isArray(parsed.recipes)) setRecipes(parsed.recipes as ClaudePromptRecipe[]);
       if (Array.isArray(parsed.sessions)) setSessions(parsed.sessions as ClaudeSessionLog[]);
       return { ok: true, message: t.settings.importSuccess };
@@ -601,9 +751,12 @@ export default function App() {
     setWorkState(INITIAL_WORK_STATE);
     setCommands(INITIAL_COMMANDS);
     setNotes(INITIAL_NOTES);
+    setKnowledge(INITIAL_KNOWLEDGE);
     setSelectedNoteId(INITIAL_NOTES[0]?.id || '');
     setRecipes(getDefaultRecipes(lang));
     setSessions([]);
+    setWorktreeSessions(INITIAL_AGENT_SESSIONS);
+    setActiveMissionTicketId(INITIAL_TICKETS[0]?.id || '');
   };
 
   const navItems: Array<{
@@ -628,7 +781,18 @@ export default function App() {
       icon: Command,
     },
     { id: 'notes', label: t.nav.notes, breadcrumb: t.nav.notesBreadcrumb, icon: FileText },
-    { id: 'claude', label: t.nav.claude, breadcrumb: t.nav.claudeBreadcrumb, icon: Terminal },
+    {
+      id: 'knowledge',
+      label: t.nav.knowledge,
+      breadcrumb: t.nav.knowledgeBreadcrumb,
+      icon: BookOpen,
+    },
+    {
+      id: 'claude',
+      label: isV3 ? t.v3.agentsNavLabel : t.nav.claude,
+      breadcrumb: isV3 ? t.v3.agentsBreadcrumb : t.nav.claudeBreadcrumb,
+      icon: Terminal,
+    },
     {
       id: 'settings',
       label: t.nav.settings,
@@ -715,6 +879,17 @@ export default function App() {
             {t.headerActions.newNote}
           </button>
         );
+      case 'knowledge':
+        return (
+          <button
+            type="button"
+            onClick={() => setAddKnowledgeSignal((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t.headerActions.newKnowledge}
+          </button>
+        );
       case 'claude':
         return (
           <button
@@ -739,6 +914,66 @@ export default function App() {
     }
   };
 
+  const getNavCount = (id: NavSection): number | null =>
+    id === 'jira'
+      ? activeTicketsCount
+      : id === 'bitbucket'
+      ? pendingReviewsCount
+      : id === 'work'
+      ? notPushedCount
+      : id === 'commands'
+      ? commands.filter((c) => c.pinned).length
+      : id === 'notes'
+      ? notes.length
+      : id === 'knowledge'
+      ? knowledge.length
+      : null;
+
+  const renderNavButton = (item: (typeof navItems)[number]) => {
+    const Icon = item.icon;
+    const active = section === item.id;
+    const count = getNavCount(item.id);
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => {
+          setSection(item.id);
+          setMobileMenuOpen(false);
+        }}
+        className={`w-full flex items-center justify-between gap-3 px-3 ${
+          isV2 ? 'py-2' : 'py-2.5'
+        } text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+          active
+            ? 'bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-slate-50'
+            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'
+        }`}
+      >
+        <span className="inline-flex items-center gap-2.5 min-w-0">
+          <Icon
+            className={`w-4 h-4 shrink-0 ${
+              active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'
+            }`}
+          />
+          <span className="truncate">{item.label}</span>
+        </span>
+        {count !== null && count > 0 && (
+          <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+            {count}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  const navGroups: Array<{ label: string; ids: NavSection[] }> = [
+    { label: t.v2.groupDaily, ids: ['daily'] },
+    { label: t.v2.groupDelivery, ids: ['jira', 'bitbucket', 'work', 'commands'] },
+    { label: t.v2.groupDocsAi, ids: ['notes', 'knowledge', 'claude'] },
+    { label: t.v2.groupSystem, ids: ['settings'] },
+  ];
+
   const navListContent = (
     <div className="flex flex-col h-full">
       <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
@@ -755,57 +990,103 @@ export default function App() {
         </button>
       </div>
 
-      <nav aria-label={t.nav.mainNavLabel} className="flex-1 p-3 space-y-1 overflow-y-auto">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = section === item.id;
-          const count =
-            item.id === 'jira'
-              ? activeTicketsCount
-              : item.id === 'bitbucket'
-              ? pendingReviewsCount
-              : item.id === 'work'
-              ? notPushedCount
-              : item.id === 'commands'
-              ? commands.filter((c) => c.pinned).length
-              : item.id === 'notes'
-              ? notes.length
-              : null;
-
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setSection(item.id);
-                setMobileMenuOpen(false);
+      {/* V2 Active Project & Current Branch context block */}
+      {isV2 && (
+        <div className="px-3 py-3 border-b border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
+          <div className="flex items-center gap-2">
+            <FolderGit2 className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+            <select
+              value={activeProjectId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setActiveProjectId(nextId);
+                const found = PROJECT_PROFILES.find((p) => p.id === nextId);
+                if (found) notify('success', t.v2.switchedProjectToast(found.name));
               }}
-              className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
-                active
-                  ? 'bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-slate-50'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'
-              }`}
+              aria-label={t.v2.projectLabel}
+              className="w-full min-w-0 px-2 py-1 text-xs font-medium bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600 truncate"
             >
-              <span className="inline-flex items-center gap-2.5 min-w-0">
-                <Icon
-                  className={`w-4 h-4 shrink-0 ${
-                    active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'
-                  }`}
-                />
-                <span className="truncate">{item.label}</span>
-              </span>
-              {count !== null && count > 0 && (
-                <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                  {count}
-                </span>
-              )}
-            </button>
-          );
-        })}
+              {PROJECT_PROFILES.map((proj) => (
+                <option key={proj.id} value={proj.id}>
+                  {proj.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSection('work');
+              setMobileMenuOpen(false);
+            }}
+            title={workState.currentBranch}
+            className="w-full flex items-center gap-2 px-2 py-1 text-left rounded-md text-[11px] font-mono text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
+          >
+            <GitBranch className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span className="truncate">{workState.currentBranch}</span>
+          </button>
+        </div>
+      )}
+
+      <nav aria-label={t.nav.mainNavLabel} className="flex-1 p-3 overflow-y-auto">
+        {isV2 ? (
+          <div className="space-y-4">
+            {navGroups.map((group) => (
+              <div key={group.label} className="space-y-0.5">
+                <p className="px-3 pb-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  {group.label}
+                </p>
+                {group.ids.map((id) => {
+                  const found = navItems.find((item) => item.id === id);
+                  return found ? renderNavButton(found) : null;
+                })}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-1">{navItems.map((item) => renderNavButton(item))}</div>
+        )}
       </nav>
 
-      {/* Sidebar footer: Zoom, Language & Theme toggles */}
+      {/* Sidebar footer: V1/V2 Design Switcher, Zoom, Language & Theme toggles */}
       <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
+        <div className="flex items-center justify-between gap-2 px-3 py-1">
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
+            <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            {t.v2.designLabel}
+          </span>
+          <div
+            role="group"
+            aria-label={t.v2.designCardTitle}
+            className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md"
+          >
+            <button
+              type="button"
+              onClick={() => setDesignVersion('v1')}
+              aria-pressed={designVersion === 'v1'}
+              className={`px-2 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                designVersion === 'v1'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              {t.v2.v1Short}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDesignVersion('v2')}
+              aria-pressed={designVersion === 'v2'}
+              className={`px-2 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                designVersion === 'v2'
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              {t.v2.v2Short}
+            </button>
+          </div>
+        </div>
+
         <div className="flex items-center justify-between gap-2 px-3 py-1">
           <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
             <ZoomIn className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
@@ -929,7 +1210,7 @@ export default function App() {
             </button>
             <nav aria-label={t.nav.breadcrumbLabel} className="flex items-center gap-2 text-sm min-w-0">
               <span className="text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-nowrap shrink-0">
-                DevFlow
+                {isV2 ? activeProject.name : 'DevFlow'}
               </span>
               <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">/</span>
               <h1 className="font-semibold text-slate-900 dark:text-slate-50 truncate">
@@ -957,9 +1238,103 @@ export default function App() {
         </header>
 
         <main className="flex-1 px-4 sm:px-8 py-6 sm:py-8 max-w-7xl w-full mx-auto">
+          {/* V3 Slim Active Mission Strip (Ticket-to-PR end-to-end rail) */}
+          {isV3 && activeMissionTicket && (
+            <section
+              aria-label={t.v3.missionLabel}
+              className="mb-5 px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Compass className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap hidden sm:inline">
+                  {t.v3.missionLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleOpenTicketFromPalette(activeMissionTicket.id)}
+                  className="font-mono text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
+                >
+                  {activeMissionTicket.key}
+                </button>
+                <span className="text-xs text-slate-700 dark:text-slate-200 truncate max-w-[220px] xl:max-w-[300px]">
+                  {activeMissionTicket.title}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1 overflow-x-auto max-w-full">
+                {(
+                  [
+                    {
+                      id: 'jira',
+                      label: t.v3.missionStepJira,
+                      active: section === 'jira',
+                      onClick: () => handleOpenTicketFromPalette(activeMissionTicket.id),
+                    },
+                    {
+                      id: 'branch',
+                      label: t.v3.missionStepBranch,
+                      active: section === 'work' && workInitialTab !== 'checks',
+                      onClick: () => {
+                        setWorkInitialTab('git');
+                        setSection('work');
+                      },
+                    },
+                    {
+                      id: 'agent',
+                      label: t.v3.missionStepAgent,
+                      active: section === 'claude',
+                      onClick: () =>
+                        handleLaunchClaude({
+                          type: 'ticket',
+                          ticket: activeMissionTicket,
+                          mode: 'implement',
+                          provider: 'claude',
+                          nxLibs: (workState.affectedLibraries || []).map((l) => l.name),
+                          roboHydraScenario: workState.roboHydra?.scenario ?? 'happy_path',
+                        }),
+                    },
+                    {
+                      id: 'verify',
+                      label: t.v3.missionStepVerify,
+                      active: section === 'work' && workInitialTab === 'checks',
+                      onClick: () => {
+                        setWorkInitialTab('checks');
+                        setSection('work');
+                      },
+                    },
+                    {
+                      id: 'pr',
+                      label: t.v3.missionStepPR,
+                      active: section === 'bitbucket',
+                      onClick: () => handleHandoffTicketToPR(activeMissionTicket),
+                    },
+                  ] as const
+                ).map((stepItem, idx) => (
+                  <div key={stepItem.id} className="inline-flex items-center gap-1 shrink-0">
+                    {idx > 0 && (
+                      <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-700 shrink-0" />
+                    )}
+                    <button
+                      type="button"
+                      onClick={stepItem.onClick}
+                      className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                        stepItem.active
+                          ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {stepItem.label}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {section === 'daily' && (
             <DailyView
               lang={lang}
+              designVersion={designVersion}
               tasks={tasks}
               onAddTask={handleAddTask}
               onToggleTask={handleToggleTask}
@@ -969,7 +1344,9 @@ export default function App() {
               tickets={tickets}
               prs={prs}
               workState={workState}
+              knowledge={knowledge}
               onNavigate={setSection}
+              onOpenKnowledgeEntry={handleOpenKnowledgeEntry}
               onLaunchClaude={handleLaunchClaude}
               onNotify={notify}
               focusInputSignal={focusTaskSignal}
@@ -979,12 +1356,19 @@ export default function App() {
           {section === 'jira' && (
             <JiraView
               lang={lang}
+              designVersion={designVersion}
+              showPreviewStates={showPreviewStates}
               sprints={sprints}
               tickets={tickets}
+              prs={prs}
+              knowledge={knowledge}
               onAddTicket={handleAddTicket}
               onUpdateTicket={handleUpdateTicket}
               onStartTicketWork={handleStartTicketWork}
               onOpenTicketNotes={handleOpenTicketNotes}
+              onOpenPRSection={() => setSection('bitbucket')}
+              onOpenKnowledgeEntry={handleOpenKnowledgeEntry}
+              onLaunchClaude={handleLaunchClaude}
               onRequestConfirm={setPendingConfirmation}
               onNotify={notify}
               integration={integrationStatus.jira}
@@ -993,12 +1377,19 @@ export default function App() {
               onSyncJira={handleSyncJira}
               showAddForm={showAddTicketForm}
               setShowAddForm={setShowAddTicketForm}
+              initialOpenTicketId={initialOpenTicketId}
+              onClearInitialOpenTicket={() => setInitialOpenTicketId(null)}
+              activeMissionTicketId={activeMissionTicket?.id}
+              onStartMission={handleStartMission}
+              onHandoffToPR={handleHandoffTicketToPR}
             />
           )}
 
           {section === 'bitbucket' && (
             <BitbucketView
               lang={lang}
+              designVersion={designVersion}
+              showStatePreviewBar={showStatePreviewBar}
               prs={prs}
               onUpdatePR={handleUpdatePR}
               onOpenPRModal={handleOpenPRModal}
@@ -1015,12 +1406,17 @@ export default function App() {
           {section === 'work' && (
             <WorkView
               lang={lang}
+              designVersion={designVersion}
+              showPreviewStates={showPreviewStates}
               workState={workState}
               tickets={tickets}
               onUpdateWorkState={setWorkState}
+              onLaunchAgent={handleLaunchClaude}
               onNotify={notify}
               initialTicket={workStartTicket}
               onClearInitialTicket={() => setWorkStartTicket(null)}
+              initialTab={workInitialTab}
+              onClearInitialTab={() => setWorkInitialTab(null)}
               fetchSignal={fetchSignal}
             />
           )}
@@ -1028,6 +1424,7 @@ export default function App() {
           {section === 'commands' && (
             <CommandsView
               lang={lang}
+              showStatePreviewBar={showStatePreviewBar}
               commands={commands}
               availableBranches={workState.branches.map((b) => b.name)}
               onTogglePin={handleTogglePinCommand}
@@ -1039,6 +1436,7 @@ export default function App() {
           {section === 'notes' && (
             <NotesView
               lang={lang}
+              showStatePreviewBar={showStatePreviewBar}
               notes={notes}
               selectedNoteId={selectedNoteId}
               onSelectNote={setSelectedNoteId}
@@ -1050,27 +1448,69 @@ export default function App() {
             />
           )}
 
-          {section === 'claude' && (
-            <ClaudeCodeView
+          {section === 'knowledge' && (
+            <KnowledgeView
               lang={lang}
-              tickets={tickets}
-              prs={prs}
-              recipes={recipes}
-              onAddRecipe={handleAddRecipe}
-              onDeleteRecipe={handleDeleteRecipe}
-              sessions={sessions}
-              onLogSession={handleLogSession}
-              onDeleteSession={handleDeleteSession}
-              launchTarget={claudeLaunchTarget}
-              onClearLaunchTarget={() => setClaudeLaunchTarget(null)}
-              copySignal={claudeCopySignal}
+              designVersion={designVersion}
+              showStatePreviewBar={showStatePreviewBar}
+              entries={knowledge}
+              onAddEntry={handleAddKnowledge}
+              onUpdateEntry={handleUpdateKnowledge}
+              onDeleteEntry={handleDeleteKnowledge}
+              onNotify={notify}
+              addSignal={addKnowledgeSignal}
+              initialSelectedId={initialKnowledgeId}
+              onClearInitialSelected={() => setInitialKnowledgeId(null)}
             />
           )}
+
+          {section === 'claude' &&
+            (isV3 ? (
+              <AgentStudioV3
+                lang={lang}
+                tickets={tickets}
+                prs={prs}
+                workState={workState}
+                knowledge={knowledge}
+                recipes={recipes}
+                sessions={sessions}
+                worktreeSessions={worktreeSessions}
+                activeMissionTicket={activeMissionTicket}
+                onUpdateWorktreeSessions={setWorktreeSessions}
+                onLogSession={handleLogSession}
+                onDeleteSession={handleDeleteSession}
+                onOpenKnowledgeEntry={handleOpenKnowledgeEntry}
+                onOpenPRModal={handleOpenPRModal}
+                onNotify={notify}
+                launchTarget={claudeLaunchTarget}
+                onClearLaunchTarget={() => setClaudeLaunchTarget(null)}
+                copySignal={claudeCopySignal}
+              />
+            ) : (
+              <ClaudeCodeView
+                lang={lang}
+                tickets={tickets}
+                prs={prs}
+                recipes={recipes}
+                onAddRecipe={handleAddRecipe}
+                onDeleteRecipe={handleDeleteRecipe}
+                sessions={sessions}
+                onLogSession={handleLogSession}
+                onDeleteSession={handleDeleteSession}
+                launchTarget={claudeLaunchTarget}
+                onClearLaunchTarget={() => setClaudeLaunchTarget(null)}
+                copySignal={claudeCopySignal}
+              />
+            ))}
 
           {section === 'settings' && (
             <SettingsView
               lang={lang}
               onChangeLang={handleChangeLang}
+              designVersion={designVersion}
+              onChangeDesignVersion={setDesignVersion}
+              showPreviewStates={showPreviewStates}
+              onChangeShowPreviewStates={setShowPreviewStates}
               integrationStatus={integrationStatus}
               checkingStatus={checkingStatus}
               onRefreshStatus={fetchIntegrationStatus}
@@ -1089,9 +1529,10 @@ export default function App() {
         onCancel={() => setPendingConfirmation(null)}
       />
 
-      {/* Global Open Pull Request Modal with Confirmation Step */}
+      {/* Global Open Pull Request Modal with Confirmation Step & V3 Pre-Flight Gate */}
       <OpenPRModal
         lang={lang}
+        designVersion={designVersion}
         open={openPRModalOpen}
         initialDraft={openPRDraft}
         availableBranches={workState.branches.map((b) => b.name)}
@@ -1099,13 +1540,22 @@ export default function App() {
         onSubmitPR={handleSubmitNewPR}
       />
 
-      {/* Global Ctrl+K Command Palette */}
+      {/* Global Ctrl+K Command Palette (V1 commands-only / V2 universal search) */}
       <CommandPaletteModal
         lang={lang}
+        designVersion={designVersion}
         open={paletteOpen}
         commands={commands}
+        tickets={tickets}
+        prs={prs}
+        knowledge={knowledge}
+        notes={notes}
         onClose={() => setPaletteOpen(false)}
         onRunCommand={handleRunCommand}
+        onNavigate={setSection}
+        onSelectTicket={handleOpenTicketFromPalette}
+        onSelectKnowledge={handleOpenKnowledgeEntry}
+        onSelectNote={handleOpenNoteFromPalette}
       />
 
       {/* Toast Notifications */}

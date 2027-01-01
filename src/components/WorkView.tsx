@@ -5,30 +5,43 @@ import {
   BarChart3,
   CheckCircle2,
   GitBranch,
+  GitMerge,
   Layers,
   Play,
   RefreshCw,
+  Server,
   Square,
   Terminal,
+  Wrench,
 } from 'lucide-react';
 import type {
+  ClaudeLaunchTarget,
+  DesignVersion,
+  FailingJestSpec,
   GitBranchState,
   JiraTicket,
+  RoboHydraScenarioId,
   WorkJob,
   WorkJobStatus,
   WorkState,
 } from '../types';
 import { formatRelativeDate } from '../lib/storage';
+import { ROBOHYDRA_SCENARIO_ROUTES } from '../lib/seedData';
 import { TRANSLATIONS, type Language } from '../lib/i18n';
 
 interface WorkViewProps {
   lang: Language;
+  designVersion: DesignVersion;
+  showPreviewStates: boolean;
   workState: WorkState;
   tickets: JiraTicket[];
   onUpdateWorkState: (updater: (prev: WorkState) => WorkState) => void;
+  onLaunchAgent?: (target: ClaudeLaunchTarget) => void;
   onNotify: (kind: 'success' | 'error', message: string) => void;
   initialTicket: JiraTicket | null;
   onClearInitialTicket: () => void;
+  initialTab?: 'git' | 'checks' | 'run' | null;
+  onClearInitialTab?: () => void;
   fetchSignal: number;
 }
 
@@ -78,20 +91,32 @@ function sanitizeShortName(raw: string): string {
 
 export function WorkView({
   lang,
+  designVersion,
+  showPreviewStates,
   workState,
   tickets,
   onUpdateWorkState,
+  onLaunchAgent,
   onNotify,
   initialTicket,
   onClearInitialTicket,
+  initialTab,
+  onClearInitialTab,
   fetchSignal,
 }: WorkViewProps) {
   const w = TRANSLATIONS[lang].work;
   const cm = TRANSLATIONS[lang].common;
+  const v2 = TRANSLATIONS[lang].v2;
+  const v3 = TRANSLATIONS[lang].v3;
   const branchStateLabels = TRANSLATIONS[lang].branchStates;
   const jobStatusLabels = TRANSLATIONS[lang].jobStatuses;
+  const isV2OrV3 = designVersion === 'v2';
+  const isV3 = designVersion === 'v2';
 
-  const [listState, setListState] = useState<ListPreviewState>('normal');
+  const [rawListState, setListState] = useState<ListPreviewState>('normal');
+  const [workTab, setWorkTab] = useState<'git' | 'checks' | 'run'>(initialTab || 'git');
+  const listState: ListPreviewState =
+    isV2OrV3 && !showPreviewStates ? 'normal' : rawListState;
 
   // Start work on a ticket form
   const [selectedTicketKey, setSelectedTicketKey] = useState<string>(
@@ -104,6 +129,11 @@ export function WorkView({
   const [targetSwitchBranch, setTargetSwitchBranch] = useState<string>(
     workState.branches[0]?.name || workState.currentBranch
   );
+
+  // V2 Release Sync & Conflict Assist
+  const [rebaseTarget, setRebaseTarget] = useState<string>(RELEASE_OPTIONS[0]);
+  const [cherryPickTarget, setCherryPickTarget] = useState<string>(RELEASE_OPTIONS[1]);
+  const [simulatedConflicts, setSimulatedConflicts] = useState<string[]>([]);
 
   // Checks card
   const [library, setLibrary] = useState(LIBRARY_OPTIONS[0]);
@@ -127,8 +157,15 @@ export function WorkView({
     setSelectedTicketKey(initialTicket.key);
     const derived = sanitizeShortName(initialTicket.title.split(' ').slice(0, 3).join('-'));
     setShortName(derived || 'task');
+    setWorkTab('git');
     onClearInitialTicket();
   }, [initialTicket, onClearInitialTicket]);
+
+  useEffect(() => {
+    if (!initialTab) return;
+    setWorkTab(initialTab);
+    onClearInitialTab?.();
+  }, [initialTab, onClearInitialTab]);
 
   useEffect(() => {
     const map = timersRef.current;
@@ -472,9 +509,89 @@ export function WorkView({
     }, 450);
   };
 
+  const roboHydra = workState.roboHydra;
+  const failingSpecs = workState.failingJestSpecs || [];
+
+  const handleSelectRoboHydraScenario = (scenario: RoboHydraScenarioId) => {
+    const nextRoutes = ROBOHYDRA_SCENARIO_ROUTES[scenario];
+    onUpdateWorkState((prev) => ({
+      ...prev,
+      roboHydra: {
+        running: prev.roboHydra?.running ?? true,
+        port: prev.roboHydra?.port ?? 3001,
+        scenario,
+        routes: nextRoutes,
+      },
+    }));
+    launchSimulatedJob(
+      `robohydra:${scenario}`,
+      `npx robohydra --scenario=${scenario} --port=${roboHydra?.port || 3001}`,
+      [
+        `Loaded RoboHydra scenario "${v3.roboHydraScenarios[scenario]}"`,
+        ...nextRoutes
+          .filter((r) => r.enabled)
+          .slice(0, 3)
+          .map((r) => `  ${r.method} ${r.path} -> HTTP ${r.statusCode} (${r.delayMs}ms)`),
+        `RoboHydra mock proxy listening on http://localhost:${roboHydra?.port || 3001}`,
+      ],
+      false
+    );
+    onNotify('success', v3.roboHydraSwitchedToast(v3.roboHydraScenarios[scenario]));
+  };
+
+  const handleToggleRoboHydraServer = () => {
+    if (!roboHydra) return;
+    const nextRunning = !roboHydra.running;
+    onUpdateWorkState((prev) => ({
+      ...prev,
+      roboHydra: prev.roboHydra ? { ...prev.roboHydra, running: nextRunning } : prev.roboHydra,
+    }));
+    launchSimulatedJob(
+      nextRunning ? 'robohydra:start' : 'robohydra:stop',
+      nextRunning
+        ? `npx robohydra --scenario=${roboHydra.scenario} --port=${roboHydra.port}`
+        : 'kill $(lsof -t -i:3001)',
+      nextRunning
+        ? [`RoboHydra started on http://localhost:${roboHydra.port} (${roboHydra.scenario})`]
+        : ['RoboHydra mock server stopped cleanly.'],
+      false
+    );
+  };
+
+  const handleUpdateRoboHydraRoute = (
+    routeId: string,
+    patch: { statusCode?: number; delayMs?: number; enabled?: boolean }
+  ) => {
+    onUpdateWorkState((prev) => {
+      if (!prev.roboHydra) return prev;
+      return {
+        ...prev,
+        roboHydra: {
+          ...prev.roboHydra,
+          routes: prev.roboHydra.routes.map((r) => (r.id === routeId ? { ...r, ...patch } : r)),
+        },
+      };
+    });
+  };
+
+  const handleRerunFailingSpec = (spec: FailingJestSpec) => {
+    launchSimulatedJob(
+      `jest · ${spec.library}`,
+      `npx nx test ${spec.library} --testFile=${spec.filePath}`,
+      [
+        `> nx run ${spec.library}:test --testFile=${spec.filePath}`,
+        `FAIL ${spec.filePath}`,
+        `  ✕ ${spec.testName} (line ${spec.line})`,
+        ...spec.errorSnippet.split('\n'),
+      ],
+      false
+    );
+    onNotify('success', v3.specRerunToast(spec.filePath.split('/').pop() || spec.filePath));
+  };
+
   const renderStatePreviewBar = () => (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2.5 flex-wrap">
         <button
           type="button"
           onClick={handleFetch}
@@ -491,32 +608,34 @@ export function WorkView({
         </span>
       </div>
 
-      <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-md">
-        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1.5">
-          {cm.previewStateLabel}:
-        </span>
-        {(
-          [
-            ['normal', cm.stateNormal],
-            ['loading', cm.stateLoading],
-            ['empty', cm.stateEmpty],
-            ['error', cm.stateError],
-          ] as const
-        ).map(([val, label]) => (
-          <button
-            key={val}
-            type="button"
-            onClick={() => setListState(val)}
-            className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
-              listState === val
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {(!isV2OrV3 || showPreviewStates) && (
+        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-md">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1.5">
+            {cm.previewStateLabel}:
+          </span>
+          {(
+            [
+              ['normal', cm.stateNormal],
+              ['loading', cm.stateLoading],
+              ['empty', cm.stateEmpty],
+              ['error', cm.stateError],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setListState(val)}
+              className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                listState === val
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 
@@ -524,14 +643,8 @@ export function WorkView({
   const visibleBranches = listState === 'empty' ? [] : workState.branches;
   const visibleJobs = listState === 'empty' ? [] : workState.jobs;
 
-  return (
-    <div className="space-y-6">
-      {renderStatePreviewBar()}
-
-      {/* Top Grid: Git card + Start work / Switch branch */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Git Card */}
-        <section className="lg:col-span-7 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
+  const renderGitCard = () => (
+    <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <GitBranch className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -696,11 +809,10 @@ export function WorkView({
             </div>
           )}
         </section>
+  );
 
-        {/* Right Column: Start work on a ticket + Switch branch */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* Start work on a ticket */}
-          <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-4">
+  const renderStartWorkCard = () => (
+    <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-4">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
               {w.startWorkTitle}
             </h2>
@@ -783,9 +895,10 @@ export function WorkView({
               </button>
             </form>
           </section>
+  );
 
-          {/* Switch branch */}
-          <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-3">
+  const renderSwitchBranchCard = () => (
+    <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-3">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
               {w.switchBranchTitle}
             </h2>
@@ -813,13 +926,195 @@ export function WorkView({
               </button>
             </div>
           </section>
+  );
+
+  const handleRebaseOnRelease = () => {
+    launchSimulatedJob(
+      `git rebase origin/${rebaseTarget}`,
+      `git fetch origin ${rebaseTarget} && git rebase origin/${rebaseTarget}`,
+      [
+        `Fetching origin/${rebaseTarget}...`,
+        `Rewinding ${workState.currentBranch} on top of origin/${rebaseTarget}...`,
+        `Successfully rebased and updated refs/heads/${workState.currentBranch}.`,
+      ],
+      false
+    );
+    onNotify('success', v3.rebaseStartedToast(rebaseTarget));
+  };
+
+  const handleCherryPickToRelease = () => {
+    launchSimulatedJob(
+      `git cherry-pick → ${cherryPickTarget}`,
+      `git checkout ${cherryPickTarget} && git cherry-pick -x HEAD`,
+      [
+        `Switched to branch '${cherryPickTarget}'`,
+        `Applying latest commit from ${workState.currentBranch}...`,
+        `Cherry-pick succeeded cleanly on ${cherryPickTarget}.`,
+      ],
+      false
+    );
+    onNotify('success', v3.cherryPickStartedToast(cherryPickTarget));
+  };
+
+  const renderReleaseSyncCard = () => (
+    <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <GitMerge className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 shrink-0" />
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+              {v3.releaseSyncTitle}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {v3.releaseSyncDesc}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            setSimulatedConflicts((prev) =>
+              prev.length > 0
+                ? []
+                : [
+                    'libs/payments-api/src/webhooks/retryPolicy.ts',
+                    'libs/checkout-ui/src/config/endpoints.ts',
+                  ]
+            )
+          }
+          className="px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+        >
+          {v3.simulateConflictBtn}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+            {v3.targetReleaseLabel}
+          </label>
+          <div className="flex items-center gap-2">
+            <select
+              value={rebaseTarget}
+              onChange={(e) => setRebaseTarget(e.target.value)}
+              className="flex-1 min-w-0 px-2.5 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            >
+              {RELEASE_OPTIONS.map((rel) => (
+                <option key={rel} value={rel}>
+                  {rel}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleRebaseOnRelease}
+              className="px-3 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              {v3.rebaseBtn(rebaseTarget)}
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+            {v3.cherryPickTargetLabel}
+          </label>
+          <div className="flex items-center gap-2">
+            <select
+              value={cherryPickTarget}
+              onChange={(e) => setCherryPickTarget(e.target.value)}
+              className="flex-1 min-w-0 px-2.5 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            >
+              {RELEASE_OPTIONS.map((rel) => (
+                <option key={rel} value={rel}>
+                  {rel}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleCherryPickToRelease}
+              className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              {v3.cherryPickBtn(cherryPickTarget)}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Second Row: Checks card + Run the app locally */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Checks Card */}
-        <section className="lg:col-span-7 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-4">
+      {simulatedConflicts.length > 0 && (
+        <div className="p-3.5 rounded-md border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/25 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 dark:text-red-300">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              {v3.conflictsDetectedTitle} ({simulatedConflicts.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setSimulatedConflicts([])}
+              className="text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:underline"
+            >
+              {v3.markConflictsResolvedBtn}
+            </button>
+          </div>
+
+          <ul className="space-y-1 font-mono text-[11px] text-red-800 dark:text-red-200">
+            {simulatedConflicts.map((file) => (
+              <li key={file} className="truncate">
+                UU {file}
+              </li>
+            ))}
+          </ul>
+
+          {onLaunchAgent && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  onLaunchAgent({
+                    type: 'git_conflict',
+                    provider: 'claude',
+                    mode: 'implement',
+                    nxLibs: ['payments-api', 'checkout-ui'],
+                    targetFile: simulatedConflicts.join(', '),
+                    failureSnippet: `Rebase conflict on origin/${rebaseTarget}:\n${simulatedConflicts
+                      .map((f) => `CONFLICT (content): Merge conflict in ${f}`)
+                      .join('\n')}`,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                {v3.resolveWithClaudeBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onLaunchAgent({
+                    type: 'git_conflict',
+                    provider: 'opencode',
+                    mode: 'implement',
+                    nxLibs: ['payments-api', 'checkout-ui'],
+                    targetFile: simulatedConflicts.join(', '),
+                    failureSnippet: `Rebase conflict on origin/${rebaseTarget}:\n${simulatedConflicts
+                      .map((f) => `CONFLICT (content): Merge conflict in ${f}`)
+                      .join('\n')}`,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950 rounded-md transition-colors whitespace-nowrap"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                {v3.resolveWithOpenCodeBtn}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+
+  const renderChecksCard = () => (
+    <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-4">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
@@ -873,9 +1168,10 @@ export function WorkView({
             ))}
           </div>
         </section>
+  );
 
-        {/* Run the app locally */}
-        <section className="lg:col-span-5 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-4">
+  const renderRunLocalCard = () => (
+    <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-4">
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
             {w.runLocalTitle}
           </h2>
@@ -918,21 +1214,21 @@ export function WorkView({
             {w.runLocalHelp}
           </p>
         </section>
-      </div>
+  );
 
-      {/* Third Row: Affected card + Coverage card */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Affected Card */}
-        <section className="lg:col-span-6 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
+  const renderAffectedCard = () => (
+    <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
               <div className="min-w-0">
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
-                  {w.affectedTitle}
+                  {isV3 ? v3.nxMatrixTitle : w.affectedTitle}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                  {w.affectedSubtitle(affectedLibraries[0]?.baseBranch || 'release/2.19')}
+                  {isV3
+                    ? v3.nxMatrixSubtitle(affectedLibraries[0]?.baseBranch || 'release/2.19')
+                    : w.affectedSubtitle(affectedLibraries[0]?.baseBranch || 'release/2.19')}
                 </p>
               </div>
             </div>
@@ -944,7 +1240,7 @@ export function WorkView({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               <Play className="w-3 h-3" />
-              {w.runAllAffectedBtn}
+              {isV3 ? v3.nxRunAffectedBtn : w.runAllAffectedBtn}
             </button>
           </div>
 
@@ -980,9 +1276,22 @@ export function WorkView({
                   className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors"
                 >
                   <div className="min-w-0">
-                    <p className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      {lib.name}
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        {lib.name}
+                      </p>
+                      {isV3 && (
+                        <span
+                          className={`text-[11px] font-mono ${
+                            lib.nxCacheHit
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          · {lib.nxCacheHit ? v3.nxCacheHit : v3.nxFreshRun}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                       {w.affectedFilesLabel(lib.filesChanged)} · vs{' '}
                       <span className="font-mono">{lib.baseBranch}</span>
@@ -990,25 +1299,334 @@ export function WorkView({
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {(['test', 'typecheck', 'build'] as const).map((action) => (
-                      <button
-                        key={action}
-                        type="button"
-                        onClick={() => handleRunAffectedAction(lib.name, action)}
-                        className="px-2.5 py-1 text-xs font-mono font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 dark:hover:bg-blue-950/50 dark:hover:border-blue-800 dark:hover:text-blue-300 rounded transition-colors whitespace-nowrap shrink-0"
-                      >
-                        {action}
-                      </button>
-                    ))}
+                    {isV3 && lib.targets ? (
+                      (['typecheck', 'lint', 'jest', 'build'] as const).map((target) => {
+                        const st = lib.targets![target];
+                        const mappedAction = target === 'jest' ? 'test' : target === 'lint' ? 'typecheck' : target;
+                        return (
+                          <button
+                            key={target}
+                            type="button"
+                            onClick={() => handleRunAffectedAction(lib.name, mappedAction)}
+                            className={`px-2 py-1 text-[11px] font-mono font-medium rounded border transition-colors whitespace-nowrap shrink-0 ${
+                              st === 'failed'
+                                ? 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950'
+                                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-emerald-700 dark:text-emerald-400 hover:border-blue-300 dark:hover:border-blue-700'
+                            }`}
+                          >
+                            {st === 'failed' ? '✕ ' : '✓ '}
+                            {target}
+                          </button>
+                        );
+                      })
+                    ) : (
+                      (['test', 'typecheck', 'build'] as const).map((action) => (
+                        <button
+                          key={action}
+                          type="button"
+                          onClick={() => handleRunAffectedAction(lib.name, action)}
+                          className="px-2.5 py-1 text-xs font-mono font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 dark:hover:bg-blue-950/50 dark:hover:border-blue-800 dark:hover:text-blue-300 rounded transition-colors whitespace-nowrap shrink-0"
+                        >
+                          {action}
+                        </button>
+                      ))
+                    )}
                   </div>
                 </li>
               ))}
             </ul>
           )}
         </section>
+  );
 
-        {/* Coverage Card */}
-        <section className="lg:col-span-6 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
+  const renderFailingJestCard = () => (
+    <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
+      <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <Wrench className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50 truncate">
+            {v3.failingJestTitle}
+          </h2>
+        </div>
+        <span className="font-mono text-xs tabular-nums text-red-600 dark:text-red-400 font-semibold">
+          {failingSpecs.length}
+        </span>
+      </div>
+
+      {failingSpecs.length === 0 ? (
+        <p className="p-5 text-xs text-slate-500 dark:text-slate-400 text-center">
+          {v3.failingJestEmpty}
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+          {failingSpecs.map((spec) => (
+            <li key={spec.id} className="p-4 space-y-2.5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-slate-900 dark:text-slate-100">
+                    {spec.testName}
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                    {spec.library} · {spec.filePath}:{spec.line}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleRerunFailingSpec(spec)}
+                    className="px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded transition-colors whitespace-nowrap"
+                  >
+                    {v3.rerunSpecBtn}
+                  </button>
+                  {onLaunchAgent && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onLaunchAgent({
+                            type: 'jest_failure',
+                            provider: 'claude',
+                            mode: 'tests',
+                            nxLibs: [spec.library],
+                            targetFile: `${spec.filePath}:${spec.line}`,
+                            failureSnippet: `${spec.testName}\n${spec.errorSnippet}`,
+                          })
+                        }
+                        className="px-2.5 py-1 text-[11px] font-medium text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors whitespace-nowrap"
+                      >
+                        {v3.fixWithClaudeBtn}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onLaunchAgent({
+                            type: 'jest_failure',
+                            provider: 'opencode',
+                            mode: 'tests',
+                            nxLibs: [spec.library],
+                            targetFile: `${spec.filePath}:${spec.line}`,
+                            failureSnippet: `${spec.testName}\n${spec.errorSnippet}`,
+                          })
+                        }
+                        className="px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950 rounded transition-colors whitespace-nowrap"
+                      >
+                        {v3.fixWithOpenCodeBtn}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <pre className="p-2.5 rounded bg-slate-950 border border-slate-800 font-mono text-[11px] text-red-300 whitespace-pre-wrap overflow-x-auto leading-relaxed">
+                {spec.errorSnippet}
+              </pre>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+
+  const renderRoboHydraStudioCard = () => {
+    if (!roboHydra) return null;
+    return (
+      <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Server className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+                  {v3.roboHydraTitle}
+                </h2>
+                <span
+                  className={`text-xs font-mono font-medium ${
+                    roboHydra.running
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  · {roboHydra.running ? `${v3.roboHydraRunning} :${roboHydra.port}` : v3.roboHydraStopped}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {v3.roboHydraDesc}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleRoboHydraServer}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                roboHydra.running
+                  ? 'text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/70 hover:bg-red-50 dark:hover:bg-red-950/30'
+                  : 'text-white bg-blue-600 hover:bg-blue-700'
+              }`}
+            >
+              {roboHydra.running ? (
+                <>
+                  <Square className="w-3 h-3" />
+                  {v3.roboHydraStopBtn}
+                </>
+              ) : (
+                <>
+                  <Play className="w-3 h-3" />
+                  {v3.roboHydraStartBtn}
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="p-5 space-y-4">
+          {/* Scenario selector */}
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              {v3.roboHydraScenarioLabel}
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  'happy_path',
+                  '3ds_challenge',
+                  'gateway_500',
+                  'empty_state',
+                  'slow_network',
+                ] as RoboHydraScenarioId[]
+              ).map((sc) => (
+                <button
+                  key={sc}
+                  type="button"
+                  onClick={() => handleSelectRoboHydraScenario(sc)}
+                  className={`px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                    roboHydra.scenario === sc
+                      ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {v3.roboHydraScenarios[sc]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Active endpoint overrides table */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                {v3.roboHydraRoutesTitle}
+              </h3>
+              {onLaunchAgent && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onLaunchAgent({
+                      type: 'robohydra',
+                      provider: 'claude',
+                      roboHydraScenario: roboHydra.scenario,
+                      nxLibs: ['checkout-ui', 'payments-api'],
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
+                >
+                  <Terminal className="w-3.5 h-3.5" />
+                  {v3.roboHydraAskAgentBtn}
+                </button>
+              )}
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-md">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <th className="py-2 px-3">{v3.roboHydraColMethod}</th>
+                    <th className="py-2 px-3">{v3.roboHydraColRoute}</th>
+                    <th className="py-2 px-3">{v3.roboHydraColStatus}</th>
+                    <th className="py-2 px-3">{v3.roboHydraColDelay}</th>
+                    <th className="py-2 px-3 text-right">{v3.roboHydraColActive}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                  {roboHydra.routes.map((route) => (
+                    <tr
+                      key={route.id}
+                      className={route.enabled ? '' : 'opacity-50'}
+                    >
+                      <td className="py-2 px-3 font-mono font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {route.method}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-slate-800 dark:text-slate-200">
+                        {route.path}
+                      </td>
+                      <td className="py-2 px-3">
+                        <select
+                          value={route.statusCode}
+                          onChange={(e) =>
+                            handleUpdateRoboHydraRoute(route.id, {
+                              statusCode: Number(e.target.value),
+                            })
+                          }
+                          aria-label={`Status ${route.path}`}
+                          className={`px-1.5 py-0.5 text-[11px] font-mono font-semibold rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 ${
+                            route.statusCode >= 500
+                              ? 'text-red-600 dark:text-red-400'
+                              : route.statusCode >= 400
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-emerald-700 dark:text-emerald-400'
+                          }`}
+                        >
+                          {[200, 202, 204, 400, 403, 500, 503, 504].map((code) => (
+                            <option key={code} value={code}>
+                              {code}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-2 px-3">
+                        <select
+                          value={route.delayMs}
+                          onChange={(e) =>
+                            handleUpdateRoboHydraRoute(route.id, {
+                              delayMs: Number(e.target.value),
+                            })
+                          }
+                          aria-label={`Delay ${route.path}`}
+                          className="px-1.5 py-0.5 text-[11px] font-mono tabular-nums rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300"
+                        >
+                          {[0, 80, 120, 180, 280, 420, 1200, 2400].map((ms) => (
+                            <option key={ms} value={ms}>
+                              {ms}ms
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-2 px-3 text-right">
+                        <input
+                          type="checkbox"
+                          checked={route.enabled}
+                          onChange={(e) =>
+                            handleUpdateRoboHydraRoute(route.id, { enabled: e.target.checked })
+                          }
+                          aria-label={`Toggle ${route.path}`}
+                          className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-700 text-blue-600"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  };
+
+  const renderCoverageCard = () => (
+    <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -1097,6 +1715,23 @@ export function WorkView({
                         <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 w-9 text-right">
                           {row.coveragePct}%
                         </span>
+                        {isV3 && onLaunchAgent && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onLaunchAgent({
+                                type: 'coverage',
+                                provider: 'opencode',
+                                mode: 'tests',
+                                nxLibs: [coverageLibrary],
+                                targetFile: row.path,
+                              })
+                            }
+                            className="px-2 py-0.5 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded transition-colors whitespace-nowrap shrink-0"
+                          >
+                            {v3.writeJestTestsBtn}
+                          </button>
+                        )}
                       </div>
                     </li>
                   ))}
@@ -1105,20 +1740,29 @@ export function WorkView({
             </div>
           ) : null}
         </section>
-      </div>
+  );
 
-      {/* Jobs Panel */}
-      <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
-              {w.jobsTitle}
-            </h2>
-            <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-              ({visibleJobs.length})
-            </span>
+  const renderJobsPanel = (stacked: boolean) => (
+    <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
+      <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2 min-w-0">
+          <Terminal className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50 truncate">
+                {w.jobsTitle}
+              </h2>
+              <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                ({visibleJobs.length})
+              </span>
+            </div>
+            {stacked && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                {v2.stickyConsoleHint}
+              </p>
+            )}
           </div>
+        </div>
 
           {selectedJob && selectedJob.status === 'running' && (
             <button
@@ -1154,9 +1798,19 @@ export function WorkView({
         ) : visibleJobs.length === 0 ? (
           <p className="p-6 text-sm text-slate-500 dark:text-slate-400 text-center">{w.noJobs}</p>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
+          <div
+            className={
+              stacked
+                ? 'flex flex-col divide-y divide-slate-200 dark:divide-slate-800'
+                : 'grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800'
+            }
+          >
             {/* Jobs list */}
-            <ul className="lg:col-span-5 divide-y divide-slate-100 dark:divide-slate-800/70 max-h-80 overflow-y-auto">
+            <ul
+              className={`${
+                stacked ? 'max-h-56' : 'lg:col-span-5 max-h-80'
+              } divide-y divide-slate-100 dark:divide-slate-800/70 overflow-y-auto`}
+            >
               {visibleJobs.map((job) => {
                 const active = selectedJob?.id === job.id;
                 return (
@@ -1196,7 +1850,11 @@ export function WorkView({
             </ul>
 
             {/* Dark console */}
-            <div className="lg:col-span-7 bg-slate-950 text-slate-100 p-4 flex flex-col min-h-[16rem] max-h-80">
+            <div
+              className={`${
+                stacked ? 'min-h-[18rem] max-h-[24rem]' : 'lg:col-span-7 min-h-[16rem] max-h-80'
+              } bg-slate-950 text-slate-100 p-4 flex flex-col`}
+            >
               {selectedJob ? (
                 <>
                   <div className="flex items-center justify-between gap-3 pb-2.5 mb-2.5 border-b border-slate-800 text-xs">
@@ -1246,6 +1904,147 @@ export function WorkView({
           </div>
         )}
       </section>
+  );
+
+  if (isV2OrV3) {
+    return (
+      <div className="space-y-5">
+        {/* V2/V3 Top row: Sub-tabs + Fetch / optional state preview */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md"
+          >
+            {(
+              [
+                ['git', v2.workTabGit],
+                ['checks', v2.workTabChecks],
+                ['run', isV3 ? `${v2.workTabRun} & RoboHydra` : v2.workTabRun],
+              ] as const
+            ).map(([tabId, label]) => (
+              <button
+                key={tabId}
+                type="button"
+                role="tab"
+                aria-selected={workTab === tabId}
+                onClick={() => setWorkTab(tabId)}
+                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                  workTab === tabId
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {renderStatePreviewBar()}
+        </div>
+
+        {/* V2/V3 2-column split: Tabbed workspace left + Sticky live Jobs console right */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <div className="xl:col-span-7 space-y-6">
+            {workTab === 'git' && (
+              <>
+                {renderGitCard()}
+                {renderReleaseSyncCard()}
+                {renderStartWorkCard()}
+                {renderSwitchBranchCard()}
+              </>
+            )}
+
+            {workTab === 'checks' && (
+              <>
+                {renderAffectedCard()}
+                {isV3 && renderFailingJestCard()}
+                {renderChecksCard()}
+                {renderCoverageCard()}
+              </>
+            )}
+
+            {workTab === 'run' && (
+              <>
+                {isV3 && renderRoboHydraStudioCard()}
+                {renderRunLocalCard()}
+                <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                      {v2.localEnvTitle}
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      {v2.localEnvDesc}
+                    </p>
+                  </div>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-md text-xs">
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                      <span className="text-slate-500 dark:text-slate-400">API Gateway</span>
+                      <span className="font-mono text-slate-800 dark:text-slate-200">
+                        http://localhost:4100
+                      </span>
+                    </div>
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                      <span className="text-slate-500 dark:text-slate-400">Web UI</span>
+                      <span className="font-mono text-slate-800 dark:text-slate-200">
+                        http://localhost:4200
+                      </span>
+                    </div>
+                    {isV3 && roboHydra && (
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <span className="text-slate-500 dark:text-slate-400">RoboHydra Proxy</span>
+                        <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                          http://localhost:{roboHydra.port} ({roboHydra.scenario})
+                        </span>
+                      </div>
+                    )}
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {w.currentBranchLabel}
+                      </span>
+                      <span className="font-mono text-slate-800 dark:text-slate-200 truncate">
+                        {workState.currentBranch}
+                      </span>
+                    </div>
+                  </div>
+                </section>
+              </>
+            )}
+          </div>
+
+          <div className="xl:col-span-5 xl:sticky xl:top-20">{renderJobsPanel(true)}</div>
+        </div>
+      </div>
+    );
+  }
+
+  // V1 Original 4-row stacked layout (preserved intact for side-by-side comparison)
+  return (
+    <div className="space-y-6">
+      {renderStatePreviewBar()}
+
+      {/* Top Grid: Git card + Start work / Switch branch */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-7">{renderGitCard()}</div>
+        <div className="lg:col-span-5 space-y-6">
+          {renderStartWorkCard()}
+          {renderSwitchBranchCard()}
+        </div>
+      </div>
+
+      {/* Second Row: Checks card + Run the app locally */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-7">{renderChecksCard()}</div>
+        <div className="lg:col-span-5">{renderRunLocalCard()}</div>
+      </div>
+
+      {/* Third Row: Affected card + Coverage card */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-6">{renderAffectedCard()}</div>
+        <div className="lg:col-span-6">{renderCoverageCard()}</div>
+      </div>
+
+      {/* Jobs Panel */}
+      {renderJobsPanel(false)}
     </div>
   );
 }

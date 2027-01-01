@@ -2,19 +2,30 @@ import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
+  BookOpen,
+  Check,
   ChevronDown,
   ChevronRight,
   Clock,
+  Copy,
+  GitBranch,
+  GitPullRequest,
   Play,
   RefreshCw,
   Search,
   Square,
+  Terminal,
   X,
 } from 'lucide-react';
 import type {
+  BitbucketPR,
+  ClaudeLaunchTarget,
+  DesignVersion,
   IntegrationStatus,
   JiraSprint,
   JiraTicket,
+  KnowledgeEntry,
   PendingConfirmation,
   TicketPriority,
   TicketStatus,
@@ -25,12 +36,19 @@ import { TRANSLATIONS, type Language } from '../lib/i18n';
 
 interface JiraViewProps {
   lang: Language;
+  designVersion: DesignVersion;
+  showPreviewStates: boolean;
   sprints: JiraSprint[];
   tickets: JiraTicket[];
+  prs: BitbucketPR[];
+  knowledge: KnowledgeEntry[];
   onAddTicket: (ticket: Omit<JiraTicket, 'id' | 'updatedAt' | 'source'>) => void;
   onUpdateTicket: (id: string, patch: Partial<JiraTicket>) => void;
   onStartTicketWork: (ticket: JiraTicket) => void;
   onOpenTicketNotes: (ticket: JiraTicket) => void;
+  onOpenPRSection?: () => void;
+  onOpenKnowledgeEntry?: (entryId: string) => void;
+  onLaunchClaude?: (target: ClaudeLaunchTarget) => void;
   onRequestConfirm: (confirmation: PendingConfirmation) => void;
   onNotify: (kind: 'success' | 'error', message: string) => void;
   integration: IntegrationStatus['jira'];
@@ -39,6 +57,11 @@ interface JiraViewProps {
   onSyncJira: () => void;
   showAddForm: boolean;
   setShowAddForm: (v: boolean) => void;
+  initialOpenTicketId?: string | null;
+  onClearInitialOpenTicket?: () => void;
+  activeMissionTicketId?: string;
+  onStartMission?: (ticket: JiraTicket) => void;
+  onHandoffToPR?: (ticket: JiraTicket) => void;
 }
 
 const STATUS_PILL_STYLE: Record<TicketStatus, string> = {
@@ -65,12 +88,19 @@ function formatWorkLogSeconds(totalSeconds: number, showSeconds = false): string
 
 export function JiraView({
   lang,
+  designVersion,
+  showPreviewStates,
   sprints,
   tickets,
+  prs,
+  knowledge,
   onAddTicket,
   onUpdateTicket,
   onStartTicketWork,
   onOpenTicketNotes,
+  onOpenPRSection,
+  onOpenKnowledgeEntry,
+  onLaunchClaude,
   onRequestConfirm,
   onNotify,
   integration,
@@ -79,15 +109,36 @@ export function JiraView({
   onSyncJira,
   showAddForm,
   setShowAddForm,
+  initialOpenTicketId,
+  onClearInitialOpenTicket,
+  activeMissionTicketId,
+  onStartMission,
+  onHandoffToPR,
 }: JiraViewProps) {
   const t = TRANSLATIONS[lang];
   const j = t.jira;
   const cm = t.common;
+  const v2 = t.v2;
+  const v3 = t.v3;
+  const isV2 = designVersion === 'v2';
+  const isV3 = designVersion === 'v2';
 
   const [selectedSprint, setSelectedSprint] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [doneExpanded, setDoneExpanded] = useState(false);
-  const [viewState, setViewState] = useState<'normal' | 'loading' | 'empty' | 'error'>('normal');
+  const [rawViewState, setViewState] = useState<'normal' | 'loading' | 'empty' | 'error'>('normal');
+  const viewState = isV2 && !showPreviewStates ? 'normal' : rawViewState;
+
+  // V2 slide-over detail drawer
+  const [drawerTicketId, setDrawerTicketId] = useState<string | null>(null);
+  const [copiedBranchKey, setCopiedBranchKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialOpenTicketId && isV2) {
+      setDrawerTicketId(initialOpenTicketId);
+      onClearInitialOpenTicket?.();
+    }
+  }, [initialOpenTicketId, isV2, onClearInitialOpenTicket]);
 
   // Popups: Move ticket, Add to sprint, and Work log
   const [moveTarget, setMoveTarget] = useState<JiraTicket | null>(null);
@@ -100,6 +151,21 @@ export function JiraView({
 
   // Live per-ticket work log timer
   const [runningTimerTicketId, setRunningTimerTicketId] = useState<string | null>(null);
+
+  const drawerTicket = isV2 && drawerTicketId
+    ? tickets.find((item) => item.id === drawerTicketId) || null
+    : null;
+
+  const handleCopyBranch = async (branch: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(branch);
+      setCopiedBranchKey(key);
+      onNotify('success', v2.drawerBranchCopied);
+      window.setTimeout(() => setCopiedBranchKey(null), 1600);
+    } catch {
+      onNotify('error', cm.errorBannerTitle);
+    }
+  };
 
   useEffect(() => {
     if (!runningTimerTicketId) return;
@@ -487,29 +553,37 @@ export function JiraView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
-            {(
-              [
-                { id: 'normal', label: cm.stateNormal },
-                { id: 'loading', label: cm.stateLoading },
-                { id: 'empty', label: cm.stateEmpty },
-                { id: 'error', label: cm.stateError },
-              ] as const
-            ).map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => setViewState(st.id)}
-                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
-                  viewState === st.id
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {st.label}
-              </button>
-            ))}
-          </div>
+          {isV2 && !showPreviewStates && (
+            <span className="text-xs text-slate-500 dark:text-slate-400 hidden md:inline">
+              {v2.jiraClickHint}
+            </span>
+          )}
+
+          {(!isV2 || showPreviewStates) && (
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
+              {(
+                [
+                  { id: 'normal', label: cm.stateNormal },
+                  { id: 'loading', label: cm.stateLoading },
+                  { id: 'empty', label: cm.stateEmpty },
+                  { id: 'error', label: cm.stateError },
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setViewState(st.id)}
+                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                    viewState === st.id
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {integration.configured && (
             <button
@@ -599,7 +673,14 @@ export function JiraView({
                   return (
                   <tr
                     key={ticket.id}
-                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                    onClick={isV2 ? () => setDrawerTicketId(ticket.id) : undefined}
+                    className={`transition-colors ${
+                      isV2
+                        ? drawerTicketId === ticket.id
+                          ? 'bg-blue-50/60 dark:bg-blue-950/30 cursor-pointer'
+                          : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40 cursor-pointer'
+                        : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
+                    }`}
                   >
                     <td className="py-3 px-4 font-mono text-xs font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap">
                       {ticket.key}
@@ -626,7 +707,10 @@ export function JiraView({
                     <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
                       {formatRelativeDate(ticket.updatedAt, lang)}
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td
+                      className="py-3 px-4 whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
@@ -659,7 +743,10 @@ export function JiraView({
                         </button>
                       </div>
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap text-right">
+                    <td
+                      className="py-3 px-4 whitespace-nowrap text-right"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
@@ -1016,6 +1103,439 @@ export function JiraView({
           </div>
         </div>
       )}
+
+      {/* V2 Slide-Over Ticket Detail Drawer */}
+      {isV2 && drawerTicket && (() => {
+        const linkedPRs = prs.filter(
+          (p) =>
+            p.ticketKey?.toLowerCase() === drawerTicket.key.toLowerCase() ||
+            p.title.toLowerCase().includes(drawerTicket.key.toLowerCase()) ||
+            p.sourceBranch.toLowerCase().includes(drawerTicket.key.toLowerCase())
+        );
+        const compLower = drawerTicket.component.toLowerCase();
+        const keyLower = drawerTicket.key.toLowerCase();
+        const relatedDocs = knowledge.filter(
+          (doc) =>
+            doc.tags.some((tag) => tag.toLowerCase().includes(compLower)) ||
+            doc.title.toLowerCase().includes(compLower) ||
+            doc.content.toLowerCase().includes(compLower) ||
+            doc.content.toLowerCase().includes(keyLower)
+        );
+        const isTimerActive = runningTimerTicketId === drawerTicket.id;
+        const loggedSecs = drawerTicket.loggedSecondsToday || 0;
+
+        return (
+          <div
+            className="fixed inset-0 z-40 flex justify-end bg-slate-950/40"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="jira-drawer-title"
+            onClick={() => setDrawerTicketId(null)}
+          >
+            <div
+              className="w-full max-w-lg h-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex flex-col shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Drawer header */}
+              <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4 shrink-0">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
+                      {drawerTicket.key}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{t.ticketType[drawerTicket.type]}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono">{drawerTicket.component}</span>
+                  </div>
+                  <h2
+                    id="jira-drawer-title"
+                    className="text-base font-semibold text-slate-900 dark:text-slate-50 leading-snug"
+                  >
+                    {drawerTicket.title}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDrawerTicketId(null)}
+                  aria-label={cm.close}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Drawer scrollable body */}
+              <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+                {/* V3 Ticket-to-PR 5-stage Mission Flow inside drawer */}
+                {isV3 && (
+                  <div className="space-y-2.5 pb-5 border-b border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        {activeMissionTicketId === drawerTicket.id
+                          ? v3.activeMissionBadge
+                          : v3.missionLabel}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {onStartMission && activeMissionTicketId !== drawerTicket.id && (
+                          <button
+                            type="button"
+                            onClick={() => onStartMission(drawerTicket)}
+                            className="px-2.5 py-1 text-[11px] font-medium text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors whitespace-nowrap"
+                          >
+                            {v3.startMissionBtn}
+                          </button>
+                        )}
+                        {onHandoffToPR && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDrawerTicketId(null);
+                              onHandoffToPR(drawerTicket);
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded transition-colors whitespace-nowrap"
+                          >
+                            {v3.handoffToPRBtn}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-5 gap-1 text-[10px] font-medium">
+                      {(
+                        [
+                          { label: v3.missionStepJira, done: true },
+                          { label: v3.missionStepBranch, done: Boolean(drawerTicket.branch) },
+                          {
+                            label: v3.missionStepAgent,
+                            done:
+                              drawerTicket.status === 'in_progress' ||
+                              drawerTicket.status === 'in_review' ||
+                              drawerTicket.status === 'done',
+                          },
+                          {
+                            label: v3.missionStepVerify,
+                            done: drawerTicket.status === 'in_review' || drawerTicket.status === 'done',
+                          },
+                          { label: v3.missionStepPR, done: linkedPRs.length > 0 },
+                        ] as const
+                      ).map((step) => (
+                        <div
+                          key={step.label}
+                          className={`px-2 py-1.5 rounded border text-center truncate ${
+                            step.done
+                              ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
+                              : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400'
+                          }`}
+                          title={step.label}
+                        >
+                          {step.label}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Metadata grid */}
+                <div className="grid grid-cols-2 gap-4 text-xs pb-5 border-b border-slate-200 dark:border-slate-800">
+                  <div>
+                    <p className="text-slate-500 dark:text-slate-400">{j.colStatus}</p>
+                    <span
+                      className={`mt-1 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_PILL_STYLE[drawerTicket.status]}`}
+                    >
+                      {t.ticketStatus[drawerTicket.status]}
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-slate-500 dark:text-slate-400">{j.colSprint}</p>
+                    <p className="mt-1 font-medium text-slate-900 dark:text-slate-100">
+                      {drawerTicket.sprint || j.noSprint}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500 dark:text-slate-400">{j.priorityLabel}</p>
+                    <p className="mt-1 font-medium text-slate-900 dark:text-slate-100">
+                      {t.ticketPriority[drawerTicket.priority]}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500 dark:text-slate-400">{j.colUpdated}</p>
+                    <p className="mt-1 font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                      {formatRelativeDate(drawerTicket.updatedAt, lang)}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Work log strip */}
+                <div className="flex items-center justify-between gap-3 pb-5 border-b border-slate-200 dark:border-slate-800">
+                  <div>
+                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      {j.colWorkLog}
+                    </p>
+                    <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-50">
+                      {formatWorkLogSeconds(loggedSecs, isTimerActive)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTicketTimer(drawerTicket.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                        isTimerActive
+                          ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {isTimerActive ? (
+                        <>
+                          <Square className="w-3 h-3 fill-current" />
+                          {j.stopTimerAria}
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3 h-3" />
+                          {j.startTimerAria}
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openWorkLogModal(drawerTicket)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap"
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      {j.logTimeBtn}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Linked Branch */}
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    {v2.drawerBranch}
+                  </p>
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <GitBranch className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                      <span className="font-mono text-xs text-slate-800 dark:text-slate-200 truncate">
+                        {drawerTicket.branch}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyBranch(drawerTicket.branch, drawerTicket.key)}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 rounded transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {copiedBranchKey === drawerTicket.key ? (
+                        <Check className="w-3 h-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                      {v2.drawerCopyBranch}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Notes */}
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    {v2.drawerNotes}
+                  </p>
+                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md p-3">
+                    {drawerTicket.notes || v2.drawerNoNotes}
+                  </p>
+                </div>
+
+                {/* Linked PRs */}
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    {v2.drawerLinkedPRs}
+                  </p>
+                  {linkedPRs.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {v2.drawerNoLinkedPRs}
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-md">
+                      {linkedPRs.map((pr) => (
+                        <li
+                          key={pr.id}
+                          className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <GitPullRequest className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                            <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                              #{pr.number}
+                            </span>
+                            <span className="text-slate-800 dark:text-slate-200 truncate">
+                              {pr.title}
+                            </span>
+                          </div>
+                          {onOpenPRSection && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDrawerTicketId(null);
+                                onOpenPRSection();
+                              }}
+                              className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
+                            >
+                              {v2.drawerOpenPR}
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Related Knowledge & Confluence */}
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    {v2.drawerRelatedDocs}
+                  </p>
+                  {relatedDocs.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {v2.drawerNoRelatedDocs}
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-md">
+                      {relatedDocs.slice(0, 4).map((doc) => (
+                        <li
+                          key={doc.id}
+                          className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                                {doc.title}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                {t.knowledgeKinds[doc.kind]}
+                                {doc.space ? ` · ${doc.space}` : ''}
+                              </p>
+                            </div>
+                          </div>
+                          {onOpenKnowledgeEntry && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDrawerTicketId(null);
+                                onOpenKnowledgeEntry(doc.id);
+                              }}
+                              className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
+                            >
+                              {v2.drawerOpenDoc}
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              {/* Drawer footer quick actions */}
+              <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5 shrink-0">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  {v2.drawerQuickActions}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerTicketId(null);
+                      onStartTicketWork(drawerTicket);
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap"
+                  >
+                    {j.actionStart}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openMoveModal(drawerTicket)}
+                    className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap"
+                  >
+                    {j.actionMove}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openSprintModal(drawerTicket)}
+                    className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap"
+                  >
+                    {j.actionSprint}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerTicketId(null);
+                      onOpenTicketNotes(drawerTicket);
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap"
+                  >
+                    {j.actionNotes}
+                  </button>
+                  {onLaunchClaude && (
+                    isV3 ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrawerTicketId(null);
+                            onLaunchClaude({
+                              type: 'ticket',
+                              provider: 'claude',
+                              ticket: drawerTicket,
+                              mode: 'implement',
+                              nxLibs: [drawerTicket.component],
+                            });
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-950 rounded-md transition-colors whitespace-nowrap"
+                        >
+                          <Terminal className="w-3.5 h-3.5" />
+                          {v3.openInClaudeBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrawerTicketId(null);
+                            onLaunchClaude({
+                              type: 'ticket',
+                              provider: 'opencode',
+                              ticket: drawerTicket,
+                              mode: 'implement',
+                              nxLibs: [drawerTicket.component],
+                            });
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-950 rounded-md transition-colors whitespace-nowrap"
+                        >
+                          <Terminal className="w-3.5 h-3.5" />
+                          {v3.openInOpenCodeBtn}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerTicketId(null);
+                          onLaunchClaude({ type: 'ticket', ticket: drawerTicket, mode: 'implement' });
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap"
+                      >
+                        <Terminal className="w-3.5 h-3.5" />
+                        {v2.drawerOpenClaude}
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

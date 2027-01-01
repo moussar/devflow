@@ -1,12 +1,18 @@
 import type {
   AffectedLibrary,
+  AgentWorktreeSession,
   BitbucketPR,
   DailyTask,
   DevCommandItem,
+  FailingJestSpec,
   JiraSprint,
   JiraTicket,
+  KnowledgeEntry,
   LibraryCoverage,
   NoteFile,
+  RoboHydraRouteOverride,
+  RoboHydraScenarioId,
+  RoboHydraState,
   StandupNotes,
   WorkState,
 } from '../types';
@@ -175,6 +181,26 @@ export const INITIAL_PRS: BitbucketPR[] = [
       security: true,
       readability: true,
     },
+    reviewComments: [
+      {
+        id: 'rc-412-1',
+        author: 'Camille D.',
+        filePath: 'libs/auth-core/src/token/refreshLock.ts',
+        line: 58,
+        body: 'If the refresh request throws a network timeout, the in-flight promise stays cached. Please clear `pendingRefresh` inside a `finally` block.',
+        resolved: false,
+        createdAt: hoursAgo(2),
+      },
+      {
+        id: 'rc-412-2',
+        author: 'Nicolas B.',
+        filePath: 'libs/auth-core/src/token/refreshLock.spec.ts',
+        line: 94,
+        body: 'Could we add a Jest spec firing 3 concurrent 401s where the first refresh rejects, ensuring the next call retries cleanly?',
+        resolved: false,
+        createdAt: hoursAgo(3),
+      },
+    ],
     source: 'local',
   },
   {
@@ -206,6 +232,35 @@ export const INITIAL_PRS: BitbucketPR[] = [
       security: true,
       readability: true,
     },
+    reviewComments: [
+      {
+        id: 'rc-409-1',
+        author: 'Sarah L.',
+        filePath: 'libs/checkout-ui/src/hooks/useInvoiceFilters.ts',
+        line: 37,
+        body: 'Updating URLSearchParams on every keystroke triggers extra history entries. Prefer `replace: true` + 200ms debounce.',
+        resolved: false,
+        createdAt: hoursAgo(6),
+      },
+      {
+        id: 'rc-409-2',
+        author: 'Thomas M.',
+        filePath: 'libs/checkout-ui/src/components/InvoiceTable.tsx',
+        line: 142,
+        body: 'J/K keyboard navigation also fires while typing inside the search input — please ignore keydown when target is an input/textarea.',
+        resolved: false,
+        createdAt: daysAgo(1),
+      },
+      {
+        id: 'rc-409-3',
+        author: 'Camille D.',
+        filePath: 'libs/checkout-ui/src/components/InvoiceTable.spec.tsx',
+        line: 61,
+        body: 'Nice RTL query usage, resolved after adding aria-selected assertion.',
+        resolved: true,
+        createdAt: daysAgo(2),
+      },
+    ],
     source: 'local',
   },
   {
@@ -480,9 +535,94 @@ export const INITIAL_WORK_STATE: WorkState = {
     },
   ],
   affectedLibraries: [
-    { name: 'payments-api', filesChanged: 5, baseBranch: 'release/2.19' },
-    { name: 'shared-utils', filesChanged: 2, baseBranch: 'release/2.19' },
-    { name: 'checkout-ui', filesChanged: 3, baseBranch: 'release/2.19' },
+    {
+      name: 'payments-api',
+      filesChanged: 5,
+      baseBranch: 'release/2.19',
+      nxCacheHit: false,
+      targets: { typecheck: 'passed', lint: 'passed', jest: 'failed', build: 'passed' },
+    },
+    {
+      name: 'checkout-ui',
+      filesChanged: 3,
+      baseBranch: 'release/2.19',
+      nxCacheHit: false,
+      targets: { typecheck: 'passed', lint: 'passed', jest: 'failed', build: 'passed' },
+    },
+    {
+      name: 'shared-utils',
+      filesChanged: 2,
+      baseBranch: 'release/2.19',
+      nxCacheHit: true,
+      targets: { typecheck: 'passed', lint: 'passed', jest: 'passed', build: 'passed' },
+    },
+  ],
+  roboHydra: {
+    running: true,
+    port: 3001,
+    scenario: '3ds_challenge',
+    routes: [
+      {
+        id: 'rh-1',
+        method: 'POST',
+        path: '/api/payments/authorize',
+        statusCode: 202,
+        delayMs: 280,
+        enabled: true,
+      },
+      {
+        id: 'rh-2',
+        method: 'POST',
+        path: '/api/payments/3ds/verify',
+        statusCode: 200,
+        delayMs: 420,
+        enabled: true,
+      },
+      {
+        id: 'rh-3',
+        method: 'GET',
+        path: '/api/checkout/session',
+        statusCode: 200,
+        delayMs: 120,
+        enabled: true,
+      },
+      {
+        id: 'rh-4',
+        method: 'GET',
+        path: '/api/invoices',
+        statusCode: 200,
+        delayMs: 180,
+        enabled: true,
+      },
+      {
+        id: 'rh-5',
+        method: 'POST',
+        path: '/api/refunds',
+        statusCode: 403,
+        delayMs: 150,
+        enabled: false,
+      },
+    ],
+  },
+  failingJestSpecs: [
+    {
+      id: 'jest-fail-1',
+      library: 'payments-api',
+      filePath: 'libs/payments-api/src/webhooks/retryPolicy.spec.ts',
+      testName: 'caps backoff delay at 30s when jitter exceeds max cap',
+      line: 48,
+      errorSnippet:
+        'Expected: <= 30000\nReceived: 31420\n  at Object.<anonymous> (libs/payments-api/src/webhooks/retryPolicy.spec.ts:48:24)',
+    },
+    {
+      id: 'jest-fail-2',
+      library: 'checkout-ui',
+      filePath: 'libs/checkout-ui/src/tables/InvoiceTable.spec.tsx',
+      testName: 'restores URL filter query params after clicking Reset filters',
+      line: 92,
+      errorSnippet:
+        'TestingLibraryElementError: Unable to find role="status" with text /All filters cleared/\n  at libs/checkout-ui/src/tables/InvoiceTable.spec.tsx:92:18',
+    },
   ],
   coverageByLibrary: {
     'payments-api': {
@@ -551,6 +691,76 @@ export const INITIAL_WORK_STATE: WorkState = {
 export const INITIAL_AFFECTED_LIBRARIES: AffectedLibrary[] = INITIAL_WORK_STATE.affectedLibraries!;
 export const INITIAL_COVERAGE_BY_LIBRARY: Record<string, LibraryCoverage> =
   INITIAL_WORK_STATE.coverageByLibrary!;
+export const INITIAL_ROBOHYDRA_STATE: RoboHydraState = INITIAL_WORK_STATE.roboHydra!;
+export const INITIAL_FAILING_JEST_SPECS: FailingJestSpec[] = INITIAL_WORK_STATE.failingJestSpecs!;
+
+export const ROBOHYDRA_SCENARIO_ROUTES: Record<RoboHydraScenarioId, RoboHydraRouteOverride[]> = {
+  happy_path: [
+    { id: 'rh-1', method: 'POST', path: '/api/payments/authorize', statusCode: 200, delayMs: 120, enabled: true },
+    { id: 'rh-2', method: 'POST', path: '/api/payments/3ds/verify', statusCode: 200, delayMs: 90, enabled: true },
+    { id: 'rh-3', method: 'GET', path: '/api/checkout/session', statusCode: 200, delayMs: 80, enabled: true },
+    { id: 'rh-4', method: 'GET', path: '/api/invoices', statusCode: 200, delayMs: 110, enabled: true },
+    { id: 'rh-5', method: 'POST', path: '/api/refunds', statusCode: 200, delayMs: 140, enabled: true },
+  ],
+  '3ds_challenge': INITIAL_ROBOHYDRA_STATE.routes,
+  gateway_500: [
+    { id: 'rh-1', method: 'POST', path: '/api/payments/authorize', statusCode: 500, delayMs: 350, enabled: true },
+    { id: 'rh-2', method: 'POST', path: '/api/payments/3ds/verify', statusCode: 504, delayMs: 1800, enabled: true },
+    { id: 'rh-3', method: 'GET', path: '/api/checkout/session', statusCode: 200, delayMs: 120, enabled: true },
+    { id: 'rh-4', method: 'GET', path: '/api/invoices', statusCode: 503, delayMs: 400, enabled: true },
+    { id: 'rh-5', method: 'POST', path: '/api/refunds', statusCode: 500, delayMs: 300, enabled: true },
+  ],
+  empty_state: [
+    { id: 'rh-1', method: 'POST', path: '/api/payments/authorize', statusCode: 200, delayMs: 100, enabled: true },
+    { id: 'rh-2', method: 'POST', path: '/api/payments/3ds/verify', statusCode: 200, delayMs: 100, enabled: false },
+    { id: 'rh-3', method: 'GET', path: '/api/checkout/session', statusCode: 204, delayMs: 80, enabled: true },
+    { id: 'rh-4', method: 'GET', path: '/api/invoices', statusCode: 204, delayMs: 90, enabled: true },
+    { id: 'rh-5', method: 'POST', path: '/api/refunds', statusCode: 204, delayMs: 90, enabled: false },
+  ],
+  slow_network: [
+    { id: 'rh-1', method: 'POST', path: '/api/payments/authorize', statusCode: 200, delayMs: 2400, enabled: true },
+    { id: 'rh-2', method: 'POST', path: '/api/payments/3ds/verify', statusCode: 200, delayMs: 2200, enabled: true },
+    { id: 'rh-3', method: 'GET', path: '/api/checkout/session', statusCode: 200, delayMs: 1900, enabled: true },
+    { id: 'rh-4', method: 'GET', path: '/api/invoices', statusCode: 200, delayMs: 2600, enabled: true },
+    { id: 'rh-5', method: 'POST', path: '/api/refunds', statusCode: 200, delayMs: 2100, enabled: true },
+  ],
+};
+
+export const INITIAL_AGENT_SESSIONS: AgentWorktreeSession[] = [
+  {
+    id: 'ws-1',
+    provider: 'claude',
+    model: 'Claude Sonnet 4.6',
+    title: 'ENG-241 · Exponential backoff + jitter cap',
+    ticketKey: 'ENG-241',
+    branch: 'feat/ENG-241-webhook-retry',
+    nxScope: ['payments-api', 'shared-utils'],
+    status: 'editing',
+    updatedAt: hoursAgo(0.15),
+  },
+  {
+    id: 'ws-2',
+    provider: 'opencode',
+    model: 'GPT-5 Codex',
+    title: 'PR #415 · Audit idempotency header review',
+    prNumber: 415,
+    branch: 'feat/ENG-249-refund-audit-header',
+    nxScope: ['payments-api'],
+    status: 'reviewing',
+    updatedAt: hoursAgo(0.5),
+  },
+  {
+    id: 'ws-3',
+    provider: 'opencode',
+    model: 'Claude Sonnet (OpenCode)',
+    title: 'ENG-246 · Jest tests for InvoiceTable filters',
+    ticketKey: 'ENG-246',
+    branch: 'feat/ENG-246-invoice-filters',
+    nxScope: ['checkout-ui'],
+    status: 'waiting',
+    updatedAt: hoursAgo(1.4),
+  },
+];
 
 export const INITIAL_COMMANDS: DevCommandItem[] = [
   {
@@ -788,5 +998,152 @@ Today:
 
 Blockers:
 - None`,
+  },
+];
+
+export const INITIAL_AGENT_RULES_KNOWLEDGE: KnowledgeEntry[] = [
+  {
+    id: 'kb-agent-claude-md',
+    kind: 'agent_rules',
+    category: 'agent_rules',
+    title: 'CLAUDE.md — React + Nx Boundaries & Hooks Rules',
+    space: 'Repo root · CLAUDE.md',
+    tags: ['claude-code', 'nx', 'react', 'checkout-ui', 'payments-api'],
+    pinned: true,
+    updatedAt: hoursAgo(1.5),
+    content: `# CLAUDE.md — Monorepo Engineering Rules
+
+## Nx Module Boundaries
+- Never import directly across \`libs/*\` internal paths — always use the barrel \`index.ts\` alias (\`@org/shared-utils\`, \`@org/checkout-ui\`).
+- Run \`nx affected -t typecheck,lint,test --base=origin/release/2.19\` before proposing final diff.
+
+## React & State Conventions
+- Prefer derived values over syncing state inside \`useEffect\`.
+- Always provide accessible \`aria-label\` on icon-only controls and keep query filters synchronized with URL search params.`,
+  },
+  {
+    id: 'kb-agent-agents-md',
+    kind: 'agent_rules',
+    category: 'agent_rules',
+    title: 'AGENTS.md — Jest Testing & RoboHydra Mock Rules',
+    space: 'Repo root · AGENTS.md',
+    tags: ['opencode', 'claude-code', 'jest', 'robohydra'],
+    pinned: true,
+    updatedAt: hoursAgo(4),
+    content: `# AGENTS.md — Verification & Mocking Playbook
+
+## Jest Standards
+- Use React Testing Library queries by accessible role (\`getByRole\`, \`findByRole\`) rather than test IDs.
+- Keep unit tests deterministic: mock timers with \`jest.useFakeTimers()\` and restore them in \`afterEach\`.
+
+## RoboHydra Scenarios
+- Every new API error state (403, 500, 504, 3DS challenge) must include a matching RoboHydra head under \`mocks/robohydra/plugins/payments/\`.
+- Keep realistic latency delays (\`100–350ms\`) in default scenarios and separate slow-network presets.`,
+  },
+];
+
+export const INITIAL_KNOWLEDGE: KnowledgeEntry[] = [
+  ...INITIAL_AGENT_RULES_KNOWLEDGE,
+  {
+    id: 'kb-confluence-webhooks',
+    kind: 'confluence',
+    category: 'architecture',
+    title: 'Architecture des Webhooks & Politique de Retry',
+    url: 'https://team.atlassian.net/wiki/spaces/ENG/pages/482910/Webhooks-Retry',
+    space: 'ENG · Confluence',
+    tags: ['payments-api', 'stripe', 'idempotency'],
+    pinned: true,
+    updatedAt: hoursAgo(3),
+    content: `# Architecture Webhooks & Retry
+
+## Principes clés
+- Tout événement entrant Stripe est enregistré dans \`webhook_events\` avec sa clé d'idempotence avant traitement.
+- Les erreurs HTTP 5xx déclenchent un retry exponentiel plafonné (max 5 tentatives avec jitter).
+- Les erreurs 4xx permanentes passent directement en Dead Letter Queue pour analyse.
+
+## Points d'attention en production
+- Ne jamais bloquer le handler HTTP : pousser le payload vérifié vers le worker asynchrone.
+- Vérifier la rotation du \`STRIPE_WEBHOOK_SECRET\` avant chaque mise en prod release.`,
+  },
+  {
+    id: 'kb-runbook-oauth',
+    kind: 'wiki',
+    category: 'runbook',
+    title: 'Runbook · Rotation tokens OAuth & lock multi-requêtes',
+    url: 'https://team.atlassian.net/wiki/spaces/OPS/pages/512044/OAuth-Runbook',
+    space: 'OPS · Wiki',
+    tags: ['auth-core', 'oauth', 'incident'],
+    pinned: true,
+    updatedAt: daysAgo(1),
+    content: `# Runbook OAuth Token Refresh
+
+## Symptôme connu
+Plusieurs appels API simultanés expirent en même temps et renvoient 401, invalidant le refresh token en cascade.
+
+## Vérifications rapides
+- Contrôler les logs \`TokenManager.refresh\` dans Kibana/Grafana.
+- S'assurer que le mutex single-flight est actif sur \`auth-core >= 2.19\`.
+
+## Commande de diagnostic
+\`\`\`bash
+pnpm --filter auth-core test src/oauth/tokenManager.spec.ts
+\`\`\``,
+  },
+  {
+    id: 'kb-confluence-release',
+    kind: 'confluence',
+    category: 'confluence',
+    title: 'Checklist de Release & Branches release/2.x',
+    url: 'https://team.atlassian.net/wiki/spaces/ENG/pages/390112/Release-Process',
+    space: 'ENG · Confluence',
+    tags: ['release', 'git', 'ci'],
+    pinned: false,
+    updatedAt: daysAgo(2),
+    content: `# Processus de Release 2.x
+
+## Étapes obligatoires
+- Couper les branches de feature depuis la branche \`release/2.19\` active.
+- Vérifier que \`jest\`, \`typecheck\`, \`lint\` et \`build\` passent sur toutes les librairies affectées.
+- Obtenir au moins 2 approbations sur Bitbucket avant merge.
+- Mettre à jour les notes de release dans Confluence avant le tag final.`,
+  },
+  {
+    id: 'kb-link-swagger',
+    kind: 'link',
+    category: 'api',
+    title: 'Swagger / OpenAPI — Payments & Billing (DEV)',
+    url: 'https://api-dev.internal.example/docs/openapi',
+    space: 'API Docs',
+    tags: ['openapi', 'payments-api', 'dev'],
+    pinned: true,
+    updatedAt: hoursAgo(6),
+    content:
+      'Documentation interactive des endpoints Payments, Refunds et Invoices sur l’environnement DEV. Utile pour tester les headers X-Idempotency-Key.',
+  },
+  {
+    id: 'kb-link-confluence-onboarding',
+    kind: 'link',
+    category: 'onboarding',
+    title: 'Guide d’installation locale & variables d’environnement',
+    url: 'https://team.atlassian.net/wiki/spaces/ENG/pages/102400/Local-Setup',
+    space: 'ENG · Confluence',
+    tags: ['onboarding', 'setup', 'docker'],
+    pinned: false,
+    updatedAt: daysAgo(5),
+    content:
+      'Étapes complètes pour démarrer le monorepo localement (Node 22, pnpm, Postgres Docker et certificats locaux).',
+  },
+  {
+    id: 'kb-link-grafana',
+    kind: 'link',
+    category: 'links',
+    title: 'Dashboard Grafana — Latence & Erreurs 5xx Payments',
+    url: 'https://grafana.internal.example/d/payments-overview',
+    space: 'Observabilité',
+    tags: ['monitoring', 'grafana', 'prod'],
+    pinned: false,
+    updatedAt: daysAgo(4),
+    content:
+      'Tableau de bord temps réel pour suivre le taux de retry webhook, les délais de file SQS et la latence P95.',
   },
 ];

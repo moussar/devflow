@@ -1,3 +1,27 @@
+export type DesignVersion = 'v1' | 'v2';
+
+export type AgentProvider = 'claude' | 'opencode';
+
+export interface AgentWorktreeSession {
+  id: string;
+  provider: AgentProvider;
+  model: string;
+  title: string;
+  ticketKey?: string;
+  prNumber?: number;
+  branch: string;
+  nxScope: string[];
+  status: 'planning' | 'editing' | 'reviewing' | 'waiting' | 'done';
+  updatedAt: string;
+}
+
+export interface ProjectProfile {
+  id: string;
+  name: string;
+  repo: string;
+  defaultRelease: string;
+}
+
 export type NavSection =
   | 'daily'
   | 'jira'
@@ -5,6 +29,7 @@ export type NavSection =
   | 'work'
   | 'commands'
   | 'notes'
+  | 'knowledge'
   | 'claude'
   | 'settings';
 
@@ -51,6 +76,16 @@ export interface PRChecklist {
   readability: boolean;
 }
 
+export interface PRReviewComment {
+  id: string;
+  author: string;
+  filePath: string;
+  line: number;
+  body: string;
+  resolved: boolean;
+  createdAt: string;
+}
+
 export interface BitbucketPR {
   id: string;
   number: number;
@@ -76,6 +111,7 @@ export interface BitbucketPR {
   url: string;
   updatedAt: string;
   checklist: PRChecklist;
+  reviewComments?: PRReviewComment[];
   source: 'local' | 'bitbucket';
 }
 
@@ -123,10 +159,51 @@ export interface WorkJob {
   output: string[];
 }
 
+export type NxTargetStatus = 'passed' | 'failed' | 'running';
+
 export interface AffectedLibrary {
   name: string;
   filesChanged: number;
   baseBranch: string;
+  nxCacheHit?: boolean;
+  targets?: {
+    typecheck: NxTargetStatus;
+    lint: NxTargetStatus;
+    jest: NxTargetStatus;
+    build: NxTargetStatus;
+  };
+}
+
+export type RoboHydraScenarioId =
+  | 'happy_path'
+  | '3ds_challenge'
+  | 'gateway_500'
+  | 'empty_state'
+  | 'slow_network';
+
+export interface RoboHydraRouteOverride {
+  id: string;
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  path: string;
+  statusCode: number;
+  delayMs: number;
+  enabled: boolean;
+}
+
+export interface RoboHydraState {
+  running: boolean;
+  port: number;
+  scenario: RoboHydraScenarioId;
+  routes: RoboHydraRouteOverride[];
+}
+
+export interface FailingJestSpec {
+  id: string;
+  library: string;
+  filePath: string;
+  testName: string;
+  line: number;
+  errorSnippet: string;
 }
 
 export interface CoverageFileRow {
@@ -152,6 +229,8 @@ export interface WorkState {
   jobs: WorkJob[];
   affectedLibraries?: AffectedLibrary[];
   coverageByLibrary?: Record<string, LibraryCoverage>;
+  roboHydra?: RoboHydraState;
+  failingJestSpecs?: FailingJestSpec[];
 }
 
 export type CommandFamily = 'build' | 'test' | 'run' | 'git' | 'clean' | 'release';
@@ -186,6 +265,29 @@ export interface NoteFile {
   content: string;
 }
 
+export type KnowledgeEntryKind = 'confluence' | 'wiki' | 'link' | 'agent_rules';
+export type KnowledgeCategory =
+  | 'architecture'
+  | 'confluence'
+  | 'runbook'
+  | 'api'
+  | 'onboarding'
+  | 'links'
+  | 'agent_rules';
+
+export interface KnowledgeEntry {
+  id: string;
+  kind: KnowledgeEntryKind;
+  category: KnowledgeCategory;
+  title: string;
+  url?: string;
+  space?: string;
+  tags: string[];
+  content: string;
+  pinned: boolean;
+  updatedAt: string;
+}
+
 export type ClaudeMode = 'implement' | 'review' | 'debug' | 'tests' | 'pr_summary';
 
 export interface ClaudePromptRecipe {
@@ -199,6 +301,7 @@ export interface ClaudePromptRecipe {
 
 export interface ClaudeSessionLog {
   id: string;
+  provider?: AgentProvider;
   contextRef: string;
   mode: ClaudeMode;
   summary: string;
@@ -219,10 +322,16 @@ export interface IntegrationStatus {
 }
 
 export interface ClaudeLaunchTarget {
-  type: 'ticket' | 'pr';
+  type: 'ticket' | 'pr' | 'jest_failure' | 'coverage' | 'robohydra' | 'pr_comment' | 'git_conflict';
+  provider?: AgentProvider;
   ticket?: JiraTicket;
   pr?: BitbucketPR;
   mode?: ClaudeMode;
+  nxLibs?: string[];
+  roboHydraScenario?: string;
+  failureSnippet?: string;
+  targetFile?: string;
+  customPrompt?: string;
 }
 
 export type ClaudePermissionMode = 'plan' | 'default' | 'acceptEdits';

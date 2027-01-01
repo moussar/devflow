@@ -4,18 +4,23 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   ExternalLink,
   GitBranch,
+  Layers,
   MessageSquare,
   Plus,
   RefreshCw,
   Search,
   Terminal,
   CheckSquare,
+  X,
 } from 'lucide-react';
 import type {
+  AgentProvider,
   BitbucketPR,
   ClaudeLaunchTarget,
+  DesignVersion,
   IntegrationStatus,
   MyPRReviewState,
   OpenPRDraft,
@@ -27,6 +32,8 @@ import { TRANSLATIONS, type Language } from '../lib/i18n';
 
 interface BitbucketViewProps {
   lang: Language;
+  designVersion?: DesignVersion;
+  showStatePreviewBar?: boolean;
   prs: BitbucketPR[];
   onUpdatePR: (id: string, patch: Partial<BitbucketPR>) => void;
   onOpenPRModal: (draft?: OpenPRDraft) => void;
@@ -71,6 +78,8 @@ function getApprovalPillStyle(pr: BitbucketPR): string {
 
 export function BitbucketView({
   lang,
+  designVersion = 'v1',
+  showStatePreviewBar = true,
   prs,
   onUpdatePR,
   onOpenPRModal,
@@ -85,11 +94,41 @@ export function BitbucketView({
   const t = TRANSLATIONS[lang];
   const b = t.bitbucket;
   const cm = t.common;
+  const v3 = t.v3;
+  const isV2 = designVersion === 'v2';
 
   const [search, setSearch] = useState('');
   const [mergedExpanded, setMergedExpanded] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [viewState, setViewState] = useState<'normal' | 'loading' | 'empty' | 'error'>('normal');
+  const [rawViewState, setViewState] = useState<'normal' | 'loading' | 'empty' | 'error'>('normal');
+  const viewState = showStatePreviewBar ? rawViewState : 'normal';
+
+  // V2 AI PR Review Cockpit & My PR Feedback Loop drawer states
+  const [reviewPRId, setReviewPRId] = useState<string | null>(null);
+  const [feedbackPRId, setFeedbackPRId] = useState<string | null>(null);
+  const [reviewProvider, setReviewProvider] = useState<AgentProvider>('opencode');
+  const [copiedFindingId, setCopiedFindingId] = useState<string | null>(null);
+  const [analyzingPR, setAnalyzingPR] = useState(false);
+
+  const reviewPR = isV2 && reviewPRId ? prs.find((p) => p.id === reviewPRId) || null : null;
+  const feedbackPR = isV2 && feedbackPRId ? prs.find((p) => p.id === feedbackPRId) || null : null;
+
+  const handleToggleCommentResolved = (pr: BitbucketPR, commentId: string) => {
+    const existing = pr.reviewComments || [];
+    const target = existing.find((item) => item.id === commentId);
+    if (!target) return;
+    const nextResolved = !target.resolved;
+    const updated = existing.map((item) =>
+      item.id === commentId ? { ...item, resolved: nextResolved } : item
+    );
+    const openCount = updated.filter((item) => !item.resolved).length;
+    onUpdatePR(pr.id, {
+      reviewComments: updated,
+      newCommentsCount: openCount,
+      updatedAt: new Date().toISOString(),
+    });
+    onNotify('success', nextResolved ? v3.prFeedbackResolvedToast : v3.prFeedbackReopenedToast);
+  };
 
   const matchesSearch = (pr: BitbucketPR) => {
     if (!search.trim()) return true;
@@ -319,20 +358,50 @@ export function BitbucketView({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              onLaunchClaude({
-                type: 'pr',
-                pr,
-                mode: pr.role === 'reviewer' ? 'review' : 'pr_summary',
-              })
-            }
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
-          >
-            <Terminal className="w-3.5 h-3.5" />
-            Claude Code
-          </button>
+          {isV2 ? (
+            <>
+              {pr.role === 'author' && pr.reviewStatus !== 'merged' && (() => {
+                const openComments = (pr.reviewComments || []).filter((c) => !c.resolved).length;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setFeedbackPRId(pr.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                      openComments > 0
+                        ? 'text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-950'
+                        : 'text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    {v3.prFeedbackBtn(openComments)}
+                  </button>
+                );
+              })()}
+              <button
+                type="button"
+                onClick={() => setReviewPRId(pr.id)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-950 rounded-md transition-colors whitespace-nowrap shrink-0"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                {v3.reviewCockpitBtn}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                onLaunchClaude({
+                  type: 'pr',
+                  pr,
+                  mode: pr.role === 'reviewer' ? 'review' : 'pr_summary',
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Terminal className="w-3.5 h-3.5" />
+              Claude Code
+            </button>
+          )}
 
           {safeUrl && (
             <a
@@ -367,29 +436,31 @@ export function BitbucketView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
-            {(
-              [
-                { id: 'normal', label: cm.stateNormal },
-                { id: 'loading', label: cm.stateLoading },
-                { id: 'empty', label: cm.stateEmpty },
-                { id: 'error', label: cm.stateError },
-              ] as const
-            ).map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => setViewState(st.id)}
-                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
-                  viewState === st.id
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {st.label}
-              </button>
-            ))}
-          </div>
+          {showStatePreviewBar && (
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
+              {(
+                [
+                  { id: 'normal', label: cm.stateNormal },
+                  { id: 'loading', label: cm.stateLoading },
+                  { id: 'empty', label: cm.stateEmpty },
+                  { id: 'error', label: cm.stateError },
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setViewState(st.id)}
+                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                    viewState === st.id
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {integration.configured && (
             <button
@@ -507,6 +578,443 @@ export function BitbucketView({
           </div>
         )}
       </section>
+
+      {/* V2 AI PR Review Cockpit Drawer */}
+      {isV2 && reviewPR && (() => {
+        const reviewFindings =
+          lang === 'fr'
+            ? [
+                {
+                  id: 'f-1',
+                  category: 'React / Hooks & Race Condition',
+                  severity: 'high' as const,
+                  location: `libs/${reviewPR.repo}/src/hooks/useRequestGuard.ts:44`,
+                  summary:
+                    'Nettoyage AbortController absent lors d’un changement rapide de filtre : une réponse obsolète peut écraser l’état courant.',
+                  comment:
+                    'Suggestion : annuler la requête précédente via `AbortController` dans le cleanup du `useEffect` afin d’éviter une race condition si l’utilisateur change de filtre rapidement.',
+                },
+                {
+                  id: 'f-2',
+                  category: 'Couverture Jest & RoboHydra',
+                  severity: 'medium' as const,
+                  location: `libs/${reviewPR.repo}/src/index.spec.ts:112`,
+                  summary:
+                    'Le cas HTTP 504 / timeout (scénario RoboHydra gateway_500) n’est pas couvert par un test unitaire Jest.',
+                  comment:
+                    'Pourrait-on ajouter un test Jest vérifiant le fallback UI lorsque l’endpoint renvoie HTTP 504 (aligné avec le scénario RoboHydra `gateway_500`) ?',
+                },
+                {
+                  id: 'f-3',
+                  category: 'Frontières Nx (CLAUDE.md)',
+                  severity: 'low' as const,
+                  location: `libs/${reviewPR.repo}/src/adapter.ts:8`,
+                  summary:
+                    'Import relatif profond détecté ; préférer le barrel alias `@org/shared-utils` selon CLAUDE.md.',
+                  comment:
+                    'Nit (règle Nx) : remplacer l’import relatif par `@org/shared-utils` pour respecter les frontières de librairies Nx.',
+                },
+              ]
+            : [
+                {
+                  id: 'f-1',
+                  category: 'React / Hooks & Race Condition',
+                  severity: 'high' as const,
+                  location: `libs/${reviewPR.repo}/src/hooks/useRequestGuard.ts:44`,
+                  summary:
+                    'Missing AbortController cleanup when filter state updates quickly: a stale response can overwrite the latest render.',
+                  comment:
+                    'Suggestion: cancel the in-flight request with `AbortController` in the `useEffect` cleanup to prevent stale responses from overwriting newer filter state.',
+                },
+                {
+                  id: 'f-2',
+                  category: 'Jest Coverage & RoboHydra',
+                  severity: 'medium' as const,
+                  location: `libs/${reviewPR.repo}/src/index.spec.ts:112`,
+                  summary:
+                    'HTTP 504 / timeout path (RoboHydra gateway_500 scenario) is not asserted in the Jest suite.',
+                  comment:
+                    'Could we add a Jest spec asserting the error fallback when the endpoint returns HTTP 504 (matching our RoboHydra `gateway_500` scenario)?',
+                },
+                {
+                  id: 'f-3',
+                  category: 'Nx Boundaries (CLAUDE.md)',
+                  severity: 'low' as const,
+                  location: `libs/${reviewPR.repo}/src/adapter.ts:8`,
+                  summary:
+                    'Deep relative cross-lib import detected; prefer barrel alias `@org/shared-utils` per CLAUDE.md.',
+                  comment:
+                    'Nit (Nx boundary rule): import from `@org/shared-utils` instead of a deep relative path so Nx lint boundaries stay green.',
+                },
+              ];
+
+        const handleCopyComment = async (findingId: string, text: string) => {
+          try {
+            await navigator.clipboard.writeText(text);
+            setCopiedFindingId(findingId);
+            onNotify('success', v3.reviewCommentCopied);
+            window.setTimeout(() => setCopiedFindingId(null), 1600);
+          } catch {
+            // ignore
+          }
+        };
+
+        return (
+          <div
+            className="fixed inset-0 z-40 flex justify-end bg-slate-950/40"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pr-cockpit-title"
+            onClick={() => setReviewPRId(null)}
+          >
+            <div
+              className="w-full max-w-xl h-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex flex-col shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4 shrink-0">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
+                      #{reviewPR.number}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono">{reviewPR.repo}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{v3.reviewCockpitTitle}</span>
+                  </div>
+                  <h2
+                    id="pr-cockpit-title"
+                    className="text-base font-semibold text-slate-900 dark:text-slate-50 leading-snug"
+                  >
+                    {reviewPR.title}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReviewPRId(null)}
+                  aria-label={cm.close}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+                {/* Provider selector + re-run */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      {v3.reviewRunWithLabel}:
+                    </span>
+                    <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md">
+                      <button
+                        type="button"
+                        onClick={() => setReviewProvider('claude')}
+                        className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+                          reviewProvider === 'claude'
+                            ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {v3.claudeCodeName}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReviewProvider('opencode')}
+                        className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+                          reviewProvider === 'opencode'
+                            ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {v3.openCodeName}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAnalyzingPR(true);
+                      window.setTimeout(() => setAnalyzingPR(false), 550);
+                    }}
+                    disabled={analyzingPR}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md whitespace-nowrap"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${analyzingPR ? 'animate-spin' : ''}`} />
+                    {v3.reviewRefreshBtn}
+                  </button>
+                </div>
+
+                {/* Affected Nx libs metadata */}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                  <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <span className="font-medium">{v3.reviewAffectedLibs}:</span>
+                  <span className="font-mono text-slate-800 dark:text-slate-200">
+                    {reviewPR.repo}, shared-utils
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono text-slate-500 dark:text-slate-400">
+                    {reviewPR.sourceBranch} → {reviewPR.targetBranch}
+                  </span>
+                </div>
+
+                {/* Structured Findings */}
+                <div className="space-y-3">
+                  <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    {v3.reviewFindingsTitle}
+                  </h3>
+
+                  {analyzingPR ? (
+                    <div className="space-y-3" aria-busy="true">
+                      <div className="h-24 rounded-md bg-slate-100 dark:bg-slate-800/70 animate-pulse" />
+                      <div className="h-24 rounded-md bg-slate-100 dark:bg-slate-800/70 animate-pulse" />
+                    </div>
+                  ) : (
+                    <ul className="space-y-3">
+                      {reviewFindings.map((item) => (
+                        <li
+                          key={item.id}
+                          className="p-4 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                              {item.category}
+                            </span>
+                            <span
+                              className={`font-mono text-[11px] font-medium ${
+                                item.severity === 'high'
+                                  ? 'text-red-600 dark:text-red-400'
+                                  : item.severity === 'medium'
+                                  ? 'text-amber-700 dark:text-amber-400'
+                                  : 'text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              {item.severity}
+                            </span>
+                          </div>
+                          <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            {item.location}
+                          </p>
+                          <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                            {item.summary}
+                          </p>
+                          <div className="pt-1 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyComment(item.id, item.comment)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors whitespace-nowrap"
+                            >
+                              {copiedFindingId === item.id ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                  {v3.reviewCommentCopied}
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  {v3.reviewCopyComment}
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = reviewPR;
+                    setReviewPRId(null);
+                    onLaunchClaude({
+                      type: 'pr',
+                      pr: target,
+                      provider: reviewProvider,
+                      mode: 'review',
+                      nxLibs: [target.repo, 'shared-utils'],
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap"
+                >
+                  <Terminal className="w-3.5 h-3.5" />
+                  {v3.reviewOpenInHub} ({reviewProvider === 'claude' ? v3.claudeCodeName : v3.openCodeName})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReviewPRId(null)}
+                  className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-md"
+                >
+                  {cm.close}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* V2 My PR Feedback Loop Drawer (Unresolved reviewer comments on authored PRs) */}
+      {isV2 && feedbackPR && (() => {
+        const comments = feedbackPR.reviewComments || [];
+        const openCount = comments.filter((c) => !c.resolved).length;
+
+        return (
+          <div
+            className="fixed inset-0 z-40 flex justify-end bg-slate-950/40"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pr-feedback-title"
+            onClick={() => setFeedbackPRId(null)}
+          >
+            <div
+              className="w-full max-w-xl h-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex flex-col shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4 shrink-0">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
+                      #{feedbackPR.number}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono">{feedbackPR.repo}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{v3.prFeedbackTitle}</span>
+                    <span className="font-mono tabular-nums text-amber-700 dark:text-amber-400 font-semibold">
+                      ({openCount})
+                    </span>
+                  </div>
+                  <h2
+                    id="pr-feedback-title"
+                    className="text-base font-semibold text-slate-900 dark:text-slate-50 leading-snug"
+                  >
+                    {feedbackPR.title}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFeedbackPRId(null)}
+                  aria-label={cm.close}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-6 py-5 space-y-3">
+                {comments.length === 0 ? (
+                  <p className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+                    {v3.prFeedbackEmpty}
+                  </p>
+                ) : (
+                  comments.map((comment) => (
+                    <article
+                      key={comment.id}
+                      className={`p-4 rounded-md border space-y-2.5 transition-colors ${
+                        comment.resolved
+                          ? 'border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 opacity-75'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            {comment.author}
+                          </span>
+                          <span className="text-slate-400 tabular-nums">
+                            {formatRelativeDate(comment.createdAt, lang)}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[11px] font-medium ${
+                            comment.resolved
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-amber-700 dark:text-amber-400'
+                          }`}
+                        >
+                          {comment.resolved ? v3.prFeedbackResolvedBadge : v3.prFeedbackOpenBadge}
+                        </span>
+                      </div>
+
+                      <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 break-all">
+                        {comment.filePath}:{comment.line}
+                      </p>
+
+                      <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                        {comment.body}
+                      </p>
+
+                      <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFeedbackPRId(null);
+                              onLaunchClaude({
+                                type: 'pr_comment',
+                                pr: feedbackPR,
+                                provider: 'claude',
+                                mode: 'implement',
+                                nxLibs: [feedbackPR.repo],
+                                targetFile: `${comment.filePath}:${comment.line}`,
+                                failureSnippet: `${comment.author}: ${comment.body}`,
+                              });
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-medium text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors whitespace-nowrap"
+                          >
+                            {v3.fixWithClaudeBtn}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFeedbackPRId(null);
+                              onLaunchClaude({
+                                type: 'pr_comment',
+                                pr: feedbackPR,
+                                provider: 'opencode',
+                                mode: 'implement',
+                                nxLibs: [feedbackPR.repo],
+                                targetFile: `${comment.filePath}:${comment.line}`,
+                                failureSnippet: `${comment.author}: ${comment.body}`,
+                              });
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950 rounded transition-colors whitespace-nowrap"
+                          >
+                            {v3.fixWithOpenCodeBtn}
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCommentResolved(feedbackPR, comment.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded transition-colors whitespace-nowrap"
+                        >
+                          <Check className="w-3 h-3" />
+                          {comment.resolved ? v3.prFeedbackReopenBtn : v3.prFeedbackResolveBtn}
+                        </button>
+                      </div>
+                    </article>
+                  ))
+                )}
+              </div>
+
+              <div className="px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setFeedbackPRId(null)}
+                  className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-md"
+                >
+                  {cm.close}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

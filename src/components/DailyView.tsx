@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   Check,
   CheckCircle2,
   Circle,
@@ -10,9 +11,12 @@ import {
   GitBranch,
   Globe,
   KanbanSquare,
+  Link2,
   Pause,
+  Pin,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Server,
@@ -23,7 +27,9 @@ import type {
   BitbucketPR,
   ClaudeLaunchTarget,
   DailyTask,
+  DesignVersion,
   JiraTicket,
+  KnowledgeEntry,
   NavSection,
   StandupNotes,
   WorkState,
@@ -33,6 +39,7 @@ import { TRANSLATIONS, type Language } from '../lib/i18n';
 
 interface DailyViewProps {
   lang: Language;
+  designVersion: DesignVersion;
   tasks: DailyTask[];
   onAddTask: (title: string, category: DailyTask['category'], linkedKey?: string) => void;
   onToggleTask: (id: string) => void;
@@ -42,7 +49,9 @@ interface DailyViewProps {
   tickets: JiraTicket[];
   prs: BitbucketPR[];
   workState: WorkState;
+  knowledge: KnowledgeEntry[];
   onNavigate: (section: NavSection) => void;
+  onOpenKnowledgeEntry?: (entryId: string) => void;
   onLaunchClaude: (target: ClaudeLaunchTarget) => void;
   onNotify: (kind: 'success' | 'error', message: string) => void;
   focusInputSignal: number;
@@ -50,6 +59,7 @@ interface DailyViewProps {
 
 export function DailyView({
   lang,
+  designVersion,
   tasks,
   onAddTask,
   onToggleTask,
@@ -59,7 +69,9 @@ export function DailyView({
   tickets,
   prs,
   workState,
+  knowledge,
   onNavigate,
+  onOpenKnowledgeEntry,
   onLaunchClaude,
   onNotify,
   focusInputSignal,
@@ -67,6 +79,10 @@ export function DailyView({
   const t = TRANSLATIONS[lang];
   const d = t.daily;
   const cm = t.common;
+  const v2 = t.v2;
+  const v3 = t.v3;
+  const isV2 = designVersion === 'v2';
+  const pinnedDocs = knowledge.filter((item) => item.pinned).slice(0, 4);
 
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskCategory, setNewTaskCategory] = useState<DailyTask['category']>('code');
@@ -154,6 +170,58 @@ export function DailyView({
     onNotify('success', d.dailyNoteSavedToast);
   };
 
+  const handleDraftFromActivity = () => {
+    const doneTickets = tickets.filter((tk) => tk.status === 'done').slice(0, 2);
+    const inProgressTickets = tickets
+      .filter((tk) => tk.status === 'in_progress' || tk.status === 'in_review')
+      .slice(0, 3);
+    const openAuthorPRs = prs.filter((p) => p.role === 'author' && p.reviewStatus !== 'merged');
+    const reviewPRs = prs.filter((p) => p.role === 'reviewer' && p.reviewStatus !== 'merged');
+    const failingSpecs = workState.failingJestSpecs || [];
+    const waitingPRs = prs.filter((p) => p.waitingTooLong && p.reviewStatus !== 'merged');
+
+    const yesterdayLines =
+      doneTickets.length > 0
+        ? doneTickets.map((tk) => `- ${tk.key}: ${tk.title}`)
+        : [lang === 'fr' ? '- Avancement sur la branche active' : '- Progressed on active branch'];
+
+    const todayLines = [
+      ...inProgressTickets.map(
+        (tk) => `- ${tk.key}: ${tk.title} (${t.ticketStatus[tk.status]})`
+      ),
+      ...openAuthorPRs.slice(0, 2).map((p) => `- PR #${p.number} (${p.repo}) -> ${p.targetBranch}`),
+      ...(reviewPRs.length > 0
+        ? [
+            lang === 'fr'
+              ? `- Revues PR Bitbucket (${reviewPRs.length} à reviewer)`
+              : `- Bitbucket PR reviews (${reviewPRs.length} to review)`,
+          ]
+        : []),
+      `- Branch: ${workState.currentBranch}`,
+    ];
+
+    const blockerLines = [
+      ...failingSpecs.map((sp) => `- Jest failing: ${sp.library} (${sp.filePath}:${sp.line})`),
+      ...waitingPRs.slice(0, 1).map((p) =>
+        lang === 'fr'
+          ? `- PR #${p.number} en attente de revue (${p.approvalsCount}/${p.approvalsRequired})`
+          : `- PR #${p.number} waiting on review (${p.approvalsCount}/${p.approvalsRequired})`
+      ),
+    ];
+
+    const draft =
+      lang === 'fr'
+        ? `Hier:\n${yesterdayLines.join('\n')}\n\nAujourd'hui:\n${todayLines.join(
+            '\n'
+          )}\n\nBloqueurs:\n${blockerLines.length > 0 ? blockerLines.join('\n') : '- Aucun'}`
+        : `Yesterday:\n${yesterdayLines.join('\n')}\n\nToday:\n${todayLines.join(
+            '\n'
+          )}\n\nBlockers:\n${blockerLines.length > 0 ? blockerLines.join('\n') : '- None'}`;
+
+    setDailyNoteText(draft);
+    onNotify('success', v3.autoDraftStandupToast);
+  };
+
   // 6 Home number tiles metrics
   const openTicketsCount = tickets.filter((item) => item.status !== 'done').length;
   const inCodeReviewCount = tickets.filter((item) => item.status === 'in_review').length;
@@ -200,7 +268,7 @@ export function DailyView({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className={isV2 ? 'space-y-5' : 'space-y-6'}>
       {/* Quick links bar (top of Home) */}
       <section aria-label={d.quickLinksLabel} className="flex flex-wrap items-center gap-2">
         {quickLinks.map((item) => {
@@ -227,12 +295,18 @@ export function DailyView({
               key={tile.label}
               type="button"
               onClick={() => onNavigate(tile.target)}
-              className="p-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
+              className={`${
+                isV2 ? 'px-4 py-3' : 'p-4'
+              } text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600`}
             >
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
                 {tile.label}
               </p>
-              <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
+              <p
+                className={`${
+                  isV2 ? 'mt-1 text-xl' : 'mt-2 text-2xl'
+                } font-mono font-semibold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums`}
+              >
                 {tile.value}
               </p>
             </button>
@@ -240,9 +314,94 @@ export function DailyView({
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      {/* V2 Compact Inline Focus Bar — reclaims vertical space above the fold */}
+      {isV2 && (
+        <section
+          aria-label={d.focusTitle}
+          className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden"
+        >
+          <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                {v2.homeFocusCompactLabel}
+              </span>
+              <span className="font-mono text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
+                {formattedMinutes}:{formattedSeconds}
+              </span>
+              <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md">
+                {([25, 45, 60] as const).map((min) => (
+                  <button
+                    key={min}
+                    type="button"
+                    onClick={() => handleSelectPreset(min)}
+                    className={`px-2 py-0.5 text-[11px] font-mono tabular-nums rounded transition-colors whitespace-nowrap shrink-0 ${
+                      presetMinutes === min
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {min}m
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTimerRunning((r) => !r)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+                >
+                  {timerRunning ? (
+                    <>
+                      <Pause className="w-3 h-3" />
+                      {d.pause}
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3" />
+                      {d.start}
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetTimer}
+                  aria-label={d.resetTimer}
+                  className="p-1.5 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 min-w-[200px] flex-1 max-w-xs">
+              <select
+                id="focus-ticket-v2"
+                value={focusTicketId}
+                onChange={(e) => setFocusTicketId(e.target.value)}
+                aria-label={d.sessionContext}
+                className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="">{d.freeWork}</option>
+                {activeTickets.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.key} — {item.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="h-1 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div
+              className="h-full bg-blue-600 transition-transform duration-300 origin-left"
+              style={{ transform: `scaleX(${Math.max(0, Math.min(1, progressRatio))})` }}
+            />
+          </div>
+        </section>
+      )}
+
+      <div className={`grid grid-cols-1 lg:grid-cols-12 ${isV2 ? 'gap-6' : 'gap-8'} items-start`}>
         {/* Left: Daily Note card + Priorities */}
-        <div className="lg:col-span-7 space-y-8">
+        <div className={`lg:col-span-7 ${isV2 ? 'space-y-6' : 'space-y-8'}`}>
           {/* Daily Note Card */}
           <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -254,7 +413,17 @@ export function DailyView({
                   {d.dailyNoteDesc}
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isV2 && (
+                  <button
+                    type="button"
+                    onClick={handleDraftFromActivity}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-950 rounded-md transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    {v3.autoDraftStandupBtn}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleCopyDailyNote}
@@ -284,7 +453,7 @@ export function DailyView({
             </div>
 
             <textarea
-              rows={9}
+              rows={isV2 ? 6 : 9}
               value={dailyNoteText}
               onChange={(e) => setDailyNoteText(e.target.value)}
               aria-label={d.dailyNoteTitle}
@@ -440,8 +609,9 @@ export function DailyView({
           </section>
         </div>
 
-        {/* Right: Focus timer + Radar */}
-        <div className="lg:col-span-5 space-y-8">
+        {/* Right: Focus timer (V1 only) + Radar + Pinned Knowledge (V2) */}
+        <div className={`lg:col-span-5 ${isV2 ? 'space-y-6' : 'space-y-8'}`}>
+          {!isV2 && (
           <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
@@ -527,6 +697,7 @@ export function DailyView({
               </select>
             </div>
           </section>
+          )}
 
           <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
@@ -623,6 +794,61 @@ export function DailyView({
               </div>
             )}
           </section>
+
+          {/* V2 Pinned Knowledge quick-access card */}
+          {isV2 && pinnedDocs.length > 0 && (
+            <section className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Pin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                    {v2.homePinnedDocsTitle}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('knowledge')}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
+                >
+                  {v2.homeViewAllDocs}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+                {pinnedDocs.map((doc) => (
+                  <li key={doc.id}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenKnowledgeEntry
+                          ? onOpenKnowledgeEntry(doc.id)
+                          : onNavigate('knowledge')
+                      }
+                      className="w-full text-left px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                    >
+                      <div className="min-w-0 flex items-center gap-2.5">
+                        {doc.kind === 'link' ? (
+                          <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        ) : (
+                          <BookOpen className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                            {doc.title}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            {t.knowledgeKinds[doc.kind]}
+                            {doc.space ? ` · ${doc.space}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Send, X } from 'lucide-react';
-import type { OpenPRDraft, PendingConfirmation, ToastItem } from '../types';
+import { AlertCircle, CheckCircle2, ListChecks, Send, X } from 'lucide-react';
+import type { DesignVersion, OpenPRDraft, PendingConfirmation, ToastItem } from '../types';
 import { TRANSLATIONS, type Language } from '../lib/i18n';
 
 interface ToastStackProps {
@@ -130,6 +130,7 @@ export function ConfirmSendModal({ lang, pending, onCancel }: ConfirmSendModalPr
 
 interface OpenPRModalProps {
   lang: Language;
+  designVersion?: DesignVersion;
   open: boolean;
   initialDraft: OpenPRDraft | null;
   availableBranches: string[];
@@ -139,6 +140,7 @@ interface OpenPRModalProps {
 
 export function OpenPRModal({
   lang,
+  designVersion = 'v1',
   open,
   initialDraft,
   availableBranches,
@@ -147,12 +149,20 @@ export function OpenPRModal({
 }: OpenPRModalProps) {
   const b = TRANSLATIONS[lang].bitbucket;
   const cm = TRANSLATIONS[lang].common;
+  const v3 = TRANSLATIONS[lang].v3;
+  const isV3 = designVersion === 'v2';
 
   const [step, setStep] = useState<'form' | 'confirm'>('form');
   const [sourceBranch, setSourceBranch] = useState('');
   const [targetBranch, setTargetBranch] = useState('release/2.19');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [readiness, setReadiness] = useState({
+    nx: true,
+    jest: true,
+    robohydra: true,
+    jira: true,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -161,7 +171,24 @@ export function OpenPRModal({
     setTargetBranch(initialDraft?.targetBranch || 'release/2.19');
     setTitle(initialDraft?.title || '');
     setDescription(initialDraft?.description || '');
+    setReadiness({ nx: true, jest: true, robohydra: true, jira: true });
   }, [open, initialDraft, availableBranches]);
+
+  const readinessItems: Array<{ key: keyof typeof readiness; label: string }> = [
+    { key: 'nx', label: v3.readinessNx },
+    { key: 'jest', label: v3.readinessJest },
+    { key: 'robohydra', label: v3.readinessRoboHydra },
+    { key: 'jira', label: v3.readinessJira },
+  ];
+  const readinessCheckedCount = Object.values(readiness).filter(Boolean).length;
+
+  const handleAppendReadinessChecklist = () => {
+    const lines = [
+      `## ${v3.readinessTitle}`,
+      ...readinessItems.map((item) => `- [${readiness[item.key] ? 'x' : ' '}] ${item.label}`),
+    ].join('\n');
+    setDescription((prev) => (prev.trim() ? `${prev.trim()}\n\n${lines}` : lines));
+  };
 
   if (!open) return null;
 
@@ -265,12 +292,53 @@ export function OpenPRModal({
               />
             </div>
 
+            {isV3 && (
+              <div className="p-3.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ListChecks className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {v3.readinessTitle}
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                      {readinessCheckedCount}/4
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAppendReadinessChecklist}
+                    className="px-2.5 py-1 text-[11px] font-medium text-blue-700 dark:text-blue-300 bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/60 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded transition-colors whitespace-nowrap"
+                  >
+                    {v3.readinessAppendBtn}
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {readinessItems.map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={readiness[item.key]}
+                        onChange={() =>
+                          setReadiness((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
+                        }
+                        className="rounded border-slate-300 dark:border-slate-700 text-blue-600 focus:ring-blue-600"
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                 {b.prDescriptionLabel}
               </label>
               <textarea
-                rows={7}
+                rows={isV3 ? 6 : 7}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={b.prDescriptionPlaceholder}
