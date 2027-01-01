@@ -84,7 +84,7 @@ export function CommandPaletteModal({
   const c = t.commands;
   const cm = t.common;
   const v2 = t.v2;
-  const isV2 = designVersion === 'v2';
+  const isV2 = designVersion !== 'v1';
 
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<PaletteScope>('all');
@@ -251,7 +251,7 @@ export function CommandPaletteModal({
         { id: 'commands', label: t.nav.commands },
         { id: 'notes', label: t.nav.notes },
         { id: 'knowledge', label: t.nav.knowledge },
-        { id: 'claude', label: designVersion === 'v2' ? t.v3.agentsNavLabel : t.nav.claude },
+        { id: 'claude', label: t.v3.agentsNavLabel },
         { id: 'settings', label: t.nav.settings },
       ];
       for (const page of pages) {

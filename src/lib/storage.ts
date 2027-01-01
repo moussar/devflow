@@ -6,6 +6,7 @@ import type {
   DailyTask,
   DesignVersion,
   DevCommandItem,
+  E2ETestSpec,
   JiraSprint,
   JiraTicket,
   KnowledgeEntry,
@@ -20,6 +21,7 @@ import {
   INITIAL_AGENT_SESSIONS,
   INITIAL_COMMANDS,
   INITIAL_COVERAGE_BY_LIBRARY,
+  INITIAL_E2E_SPECS,
   INITIAL_FAILING_JEST_SPECS,
   INITIAL_KNOWLEDGE,
   INITIAL_NOTES,
@@ -47,11 +49,12 @@ const KEYS = {
   theme: 'devflow_theme_v1',
   language: 'devflow_lang_v1',
   zoom: 'devflow_zoom_v1',
-  designVersion: 'devflow_design_version_v2',
+  designVersion: 'devflow_design_version_v3',
   showPreviewStates: 'devflow_show_preview_states_v1',
   activeProject: 'devflow_active_project_v1',
   activeMissionTicket: 'devflow_active_mission_ticket_v1',
   agentSessions: 'devflow_agent_sessions_v1',
+  e2eSpecs: 'devflow_e2e_specs_v1',
 } as const;
 
 export function isSafeExternalUrl(raw: string): boolean {
@@ -163,9 +166,23 @@ export const storage = {
           })
         : INITIAL_AFFECTED_LIBRARIES;
 
+    const hydratedFiles = (loaded.changedFiles || INITIAL_WORK_STATE.changedFiles).map((file) => {
+      if (file.diffHunk) return file;
+      const seedMatch = INITIAL_WORK_STATE.changedFiles.find((s) => s.path === file.path);
+      return seedMatch
+        ? {
+            ...file,
+            additions: file.additions ?? seedMatch.additions,
+            deletions: file.deletions ?? seedMatch.deletions,
+            diffHunk: seedMatch.diffHunk,
+          }
+        : file;
+    });
+
     return {
       ...INITIAL_WORK_STATE,
       ...loaded,
+      changedFiles: hydratedFiles,
       affectedLibraries: hydratedAffected,
       coverageByLibrary:
         loaded.coverageByLibrary && Object.keys(loaded.coverageByLibrary).length > 0
@@ -254,12 +271,11 @@ export const storage = {
   getDesignVersion: (): DesignVersion => {
     try {
       const saved = window.localStorage.getItem(KEYS.designVersion);
-      if (saved === 'v1') return 'v1';
-      if (saved === 'v2' || saved === 'v3') return 'v2';
+      if (saved === 'v1' || saved === 'v2' || saved === 'v3') return saved;
     } catch {
       // ignore
     }
-    return 'v2';
+    return 'v3';
   },
   saveDesignVersion: (version: DesignVersion) => {
     try {
@@ -321,4 +337,7 @@ export const storage = {
   getAgentSessions: (): AgentWorktreeSession[] =>
     loadJSON<AgentWorktreeSession[]>(KEYS.agentSessions, INITIAL_AGENT_SESSIONS),
   saveAgentSessions: (sessions: AgentWorktreeSession[]) => saveJSON(KEYS.agentSessions, sessions),
+
+  getE2ESpecs: (): E2ETestSpec[] => loadJSON<E2ETestSpec[]>(KEYS.e2eSpecs, INITIAL_E2E_SPECS),
+  saveE2ESpecs: (specs: E2ETestSpec[]) => saveJSON(KEYS.e2eSpecs, specs),
 };

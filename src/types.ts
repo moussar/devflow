@@ -1,4 +1,6 @@
-export type DesignVersion = 'v1' | 'v2';
+export type DesignVersion = 'v1' | 'v2' | 'v3';
+
+export type ProPillar = 'focus' | 'delivery' | 'workbench' | 'library' | 'agents' | 'settings';
 
 export type AgentProvider = 'claude' | 'opencode';
 
@@ -138,6 +140,37 @@ export interface GitChangedFile {
   path: string;
   status: 'M' | 'A' | 'D' | '??';
   localKeepOut?: boolean;
+  additions?: number;
+  deletions?: number;
+  diffHunk?: string;
+}
+
+export type E2ETestStatus = 'passed' | 'failed' | 'running' | 'idle';
+export type E2EBrowser = 'chromium' | 'firefox' | 'webkit';
+export type E2EEnvironment = 'local_robohydra' | 'dev' | 'staging';
+
+export interface E2ETestStep {
+  id: string;
+  label: string;
+  status: 'passed' | 'failed' | 'pending' | 'running';
+  durationMs: number;
+}
+
+export interface E2ETestSpec {
+  id: string;
+  name: string;
+  project: string;
+  filePath: string;
+  ticketKey?: string;
+  roboHydraScenario: RoboHydraScenarioId;
+  tags: string[];
+  status: E2ETestStatus;
+  durationMs: number;
+  lastRunAt?: string;
+  steps: E2ETestStep[];
+  code: string;
+  lastLog: string[];
+  errorSnippet?: string;
 }
 
 export interface GitBranchItem {
@@ -236,6 +269,7 @@ export interface WorkState {
 export type CommandFamily = 'build' | 'test' | 'run' | 'git' | 'clean' | 'release';
 export type CommandFieldKey = 'library' | 'testFile' | 'version' | 'branch';
 export type CommandRunStatus = 'passed' | 'failed' | 'running';
+export type CommandSource = 'preset' | 'user' | 'claude' | 'opencode';
 
 export interface DevCommandItem {
   id: string;
@@ -246,6 +280,7 @@ export interface DevCommandItem {
   fields: CommandFieldKey[];
   defaultValues?: Partial<Record<CommandFieldKey, string>>;
   pinned: boolean;
+  addedBy?: CommandSource;
   lastRunStatus?: CommandRunStatus;
   lastRunAt?: string;
 }
@@ -322,7 +357,15 @@ export interface IntegrationStatus {
 }
 
 export interface ClaudeLaunchTarget {
-  type: 'ticket' | 'pr' | 'jest_failure' | 'coverage' | 'robohydra' | 'pr_comment' | 'git_conflict';
+  type:
+    | 'ticket'
+    | 'pr'
+    | 'jest_failure'
+    | 'coverage'
+    | 'robohydra'
+    | 'pr_comment'
+    | 'git_conflict'
+    | 'e2e_test';
   provider?: AgentProvider;
   ticket?: JiraTicket;
   pr?: BitbucketPR;

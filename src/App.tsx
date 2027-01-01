@@ -33,6 +33,7 @@ import type {
   DailyTask,
   DesignVersion,
   DevCommandItem,
+  E2ETestSpec,
   IntegrationStatus,
   JiraSprint,
   JiraTicket,
@@ -42,6 +43,7 @@ import type {
   OpenPRDraft,
   PendingConfirmation,
   ProjectProfile,
+  ProPillar,
   StandupNotes,
   ToastItem,
   WorkJob,
@@ -51,6 +53,7 @@ import { getTodayKey, storage } from './lib/storage';
 import {
   INITIAL_AGENT_SESSIONS,
   INITIAL_COMMANDS,
+  INITIAL_E2E_SPECS,
   INITIAL_KNOWLEDGE,
   INITIAL_NOTES,
   INITIAL_PRS,
@@ -73,6 +76,13 @@ import { AgentStudioV3 } from './components/AgentStudioV3';
 import { SettingsView } from './components/SettingsView';
 import { ConfirmSendModal, OpenPRModal, ToastStack } from './components/ConfirmAndModals';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
+import { ProShellV3 } from './components/v3pro/ProShellV3';
+import { AgentCompanionDrawer } from './components/v3pro/AgentCompanionDrawer';
+import { ProFocusView } from './components/v3pro/ProFocusView';
+import { ProDeliveryView, type DeliverySubTab } from './components/v3pro/ProDeliveryView';
+import { ProWorkbenchView, type WorkbenchSubTab } from './components/v3pro/ProWorkbenchView';
+import { ProLibraryView, type LibrarySubTab } from './components/v3pro/ProLibraryView';
+import { ScrollScrubber } from './components/ScrollScrubber';
 
 const DEFAULT_RECIPE_IDS = new Set([
   'recipe-plan-ticket',
@@ -137,6 +147,7 @@ export default function App() {
   const [worktreeSessions, setWorktreeSessions] = useState<AgentWorktreeSession[]>(() =>
     storage.getAgentSessions()
   );
+  const [e2eSpecs, setE2ESpecs] = useState<E2ETestSpec[]>(() => storage.getE2ESpecs());
 
   const [focusTaskSignal, setFocusTaskSignal] = useState(0);
   const [showAddTicketForm, setShowAddTicketForm] = useState(false);
@@ -152,6 +163,14 @@ export default function App() {
   const [selectedNoteId, setSelectedNoteId] = useState<string>(() => storage.getNotes()[0]?.id || '');
   const [initialOpenTicketId, setInitialOpenTicketId] = useState<string | null>(null);
   const [initialKnowledgeId, setInitialKnowledgeId] = useState<string | null>(null);
+
+  // V3 Pro 5-pillar navigation & slide-over AI Companion state
+  const [proPillar, setProPillar] = useState<ProPillar>('focus');
+  const [deliveryTab, setDeliveryTab] = useState<DeliverySubTab>('split');
+  const [workbenchTab, setWorkbenchTab] = useState<WorkbenchSubTab>('git');
+  const [libraryTab, setLibraryTab] = useState<LibrarySubTab>('notes');
+  const [companionOpen, setCompanionOpen] = useState(false);
+  const [companionTarget, setCompanionTarget] = useState<ClaudeLaunchTarget | null>(null);
 
   // Global confirmation popup, Open PR modal, and Toast notifications
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
@@ -229,28 +248,111 @@ export default function App() {
   const activeProject =
     PROJECT_PROFILES.find((p) => p.id === activeProjectId) || PROJECT_PROFILES[0];
   const isV2 = designVersion === 'v2';
-  const isV3 = designVersion === 'v2';
-  const showStatePreviewBar = !isV2 || showPreviewStates;
+  const isV3Pro = designVersion === 'v3';
+  const isV3 = designVersion !== 'v1';
+  const showStatePreviewBar = designVersion === 'v1' || showPreviewStates;
   const activeMissionTicket =
     tickets.find((tk) => tk.id === activeMissionTicketId) ||
     tickets.find((tk) => tk.status === 'in_progress') ||
     tickets[0] ||
     null;
 
-  const handleOpenKnowledgeEntry = useCallback((entryId: string) => {
-    setInitialKnowledgeId(entryId);
-    setSection('knowledge');
-  }, []);
+  const handleNavigatePillar = useCallback(
+    (
+      pillar: ProPillar,
+      subTab?: {
+        delivery?: DeliverySubTab;
+        workbench?: WorkbenchSubTab;
+        library?: LibrarySubTab;
+      }
+    ) => {
+      setProPillar(pillar);
+      if (subTab?.delivery) setDeliveryTab(subTab.delivery);
+      if (subTab?.workbench) setWorkbenchTab(subTab.workbench);
+      if (subTab?.library) setLibraryTab(subTab.library);
+    },
+    []
+  );
 
-  const handleOpenTicketFromPalette = useCallback((ticketId: string) => {
-    setInitialOpenTicketId(ticketId);
-    setSection('jira');
-  }, []);
+  const handlePaletteNavigate = useCallback(
+    (navSection: NavSection) => {
+      setSection(navSection);
+      if (designVersion === 'v3') {
+        switch (navSection) {
+          case 'daily':
+            setProPillar('focus');
+            break;
+          case 'jira':
+            setProPillar('delivery');
+            setDeliveryTab('jira');
+            break;
+          case 'bitbucket':
+            setProPillar('delivery');
+            setDeliveryTab('bitbucket');
+            break;
+          case 'work':
+            setProPillar('workbench');
+            setWorkbenchTab('git');
+            break;
+          case 'commands':
+            setProPillar('workbench');
+            setWorkbenchTab('commands');
+            break;
+          case 'notes':
+            setProPillar('library');
+            setLibraryTab('notes');
+            break;
+          case 'knowledge':
+            setProPillar('library');
+            setLibraryTab('knowledge');
+            break;
+          case 'claude':
+            setProPillar('agents');
+            break;
+          case 'settings':
+            setProPillar('settings');
+            break;
+        }
+      }
+    },
+    [designVersion]
+  );
 
-  const handleOpenNoteFromPalette = useCallback((noteId: string) => {
-    setSelectedNoteId(noteId);
-    setSection('notes');
-  }, []);
+  const handleOpenKnowledgeEntry = useCallback(
+    (entryId: string) => {
+      setInitialKnowledgeId(entryId);
+      setSection('knowledge');
+      if (designVersion === 'v3') {
+        setProPillar('library');
+        setLibraryTab('knowledge');
+      }
+    },
+    [designVersion]
+  );
+
+  const handleOpenTicketFromPalette = useCallback(
+    (ticketId: string) => {
+      setInitialOpenTicketId(ticketId);
+      setSection('jira');
+      if (designVersion === 'v3') {
+        setProPillar('delivery');
+        setDeliveryTab('jira');
+      }
+    },
+    [designVersion]
+  );
+
+  const handleOpenNoteFromPalette = useCallback(
+    (noteId: string) => {
+      setSelectedNoteId(noteId);
+      setSection('notes');
+      if (designVersion === 'v3') {
+        setProPillar('library');
+        setLibraryTab('notes');
+      }
+    },
+    [designVersion]
+  );
 
   const handleZoomOut = () => setZoom((z) => Math.max(80, z - 10));
   const handleZoomIn = () => setZoom((z) => Math.min(130, z + 10));
@@ -271,6 +373,7 @@ export default function App() {
     if (activeMissionTicketId) storage.saveActiveMissionTicket(activeMissionTicketId);
   }, [activeMissionTicketId]);
   useEffect(() => storage.saveAgentSessions(worktreeSessions), [worktreeSessions]);
+  useEffect(() => storage.saveE2ESpecs(e2eSpecs), [e2eSpecs]);
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
@@ -448,6 +551,10 @@ export default function App() {
   const handleStartTicketWork = (ticket: JiraTicket) => {
     setWorkStartTicket(ticket);
     setSection('work');
+    if (designVersion === 'v3') {
+      setProPillar('workbench');
+      setWorkbenchTab('git');
+    }
   };
 
   const handleOpenTicketNotes = (ticket: JiraTicket) => {
@@ -457,6 +564,10 @@ export default function App() {
     if (existing) {
       setSelectedNoteId(existing.id);
       setSection('notes');
+      if (designVersion === 'v3') {
+        setProPillar('library');
+        setLibraryTab('notes');
+      }
       return;
     }
 
@@ -478,6 +589,10 @@ export default function App() {
     setNotes((prev) => [newNote, ...prev]);
     setSelectedNoteId(newNote.id);
     setSection('notes');
+    if (designVersion === 'v3') {
+      setProPillar('library');
+      setLibraryTab('notes');
+    }
   };
 
   const handleOpenPRModal = (draft?: OpenPRDraft) => {
@@ -579,8 +694,16 @@ export default function App() {
   }, [lang, workState.currentBranch]);
 
   const handleLaunchClaude = (target: ClaudeLaunchTarget) => {
+    if (designVersion === 'v3' && proPillar !== 'agents') {
+      setCompanionTarget(target);
+      setCompanionOpen(true);
+      return;
+    }
     setClaudeLaunchTarget(target);
     setSection('claude');
+    if (designVersion === 'v3') {
+      setProPillar('agents');
+    }
   };
 
   const handleAddRecipe = (data: Omit<ClaudePromptRecipe, 'id' | 'createdAt'>) => {
@@ -614,6 +737,31 @@ export default function App() {
       prev.map((item) => (item.id === id ? { ...item, pinned: !item.pinned } : item))
     );
   };
+
+  const handleAddCommand = useCallback(
+    (data: Omit<DevCommandItem, 'id'>) => {
+      const next: DevCommandItem = {
+        ...data,
+        id: `cmd-${crypto.randomUUID()}`,
+      };
+      setCommands((prev) => [next, ...prev]);
+      notify('success', TRANSLATIONS[lang].commands.addedToast(next.name));
+    },
+    [lang, notify]
+  );
+
+  const handleDeleteCommand = useCallback(
+    (id: string) => {
+      setCommands((prev) => {
+        const target = prev.find((item) => item.id === id);
+        if (target) {
+          notify('success', TRANSLATIONS[lang].commands.deletedToast(target.name));
+        }
+        return prev.filter((item) => item.id !== id);
+      });
+    },
+    [lang, notify]
+  );
 
   const handleRunCommand = useCallback(
     (cmd: DevCommandItem, resolvedCommand: string) => {
@@ -756,6 +904,7 @@ export default function App() {
     setRecipes(getDefaultRecipes(lang));
     setSessions([]);
     setWorktreeSessions(INITIAL_AGENT_SESSIONS);
+    setE2ESpecs(INITIAL_E2E_SPECS);
     setActiveMissionTicketId(INITIAL_TICKETS[0]?.id || '');
   };
 
@@ -1078,11 +1227,23 @@ export default function App() {
               aria-pressed={designVersion === 'v2'}
               className={`px-2 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
                 designVersion === 'v2'
-                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               {t.v2.v2Short}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDesignVersion('v3')}
+              aria-pressed={designVersion === 'v3'}
+              className={`px-2 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                designVersion === 'v3'
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              V3
             </button>
           </div>
         </div>
@@ -1178,11 +1339,316 @@ export default function App() {
     </div>
   );
 
+  const unresolvedFeedbackCount = prs
+    .filter((p) => p.role === 'author' && p.reviewStatus !== 'merged')
+    .reduce(
+      (sum, pr) => sum + (pr.reviewComments || []).filter((c) => !c.resolved).length,
+      0
+    );
+  const failingJestCount = (workState.failingJestSpecs || []).length;
+  const focusAlertsCount =
+    unresolvedFeedbackCount + pendingReviewsCount + failingJestCount + notPushedCount;
+
+  const renderProPrimaryAction = () => {
+    switch (proPillar) {
+      case 'focus':
+        return (
+          <button
+            type="button"
+            onClick={() =>
+              activeMissionTicket ? handleHandoffTicketToPR(activeMissionTicket) : handleOpenPRModal()
+            }
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t.headerActions.openPR}
+          </button>
+        );
+      case 'delivery':
+        return deliveryTab === 'jira' ? (
+          <button
+            type="button"
+            onClick={() => setShowAddTicketForm((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t.headerActions.trackTicket}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => handleOpenPRModal()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t.headerActions.openPR}
+          </button>
+        );
+      case 'workbench':
+        return workbenchTab === 'commands' ? (
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Command className="w-3.5 h-3.5" />
+            {t.headerActions.openPalette}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setFetchSignal((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            {t.headerActions.fetchGit}
+          </button>
+        );
+      case 'library':
+        return libraryTab === 'notes' ? (
+          <button
+            type="button"
+            onClick={() => setNewNoteSignal((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t.headerActions.newNote}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAddKnowledgeSignal((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t.headerActions.newKnowledge}
+          </button>
+        );
+      case 'agents':
+        return (
+          <button
+            type="button"
+            onClick={() => setClaudeCopySignal((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            {t.headerActions.copyCommand}
+          </button>
+        );
+      case 'settings':
+        return (
+          <button
+            type="button"
+            onClick={handleExportWorkspace}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            {t.headerActions.exportJson}
+          </button>
+        );
+    }
+  };
+
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-0 h-screen">
-        {navListContent}
-      </aside>
+    <>
+      {isV3Pro ? (
+        <ProShellV3
+          lang={lang}
+          onChangeLang={handleChangeLang}
+          theme={theme}
+          onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          zoom={zoom}
+          onZoomOut={handleZoomOut}
+          onZoomIn={handleZoomIn}
+          onZoomReset={handleZoomReset}
+          designVersion={designVersion}
+          onChangeDesignVersion={setDesignVersion}
+          activePillar={proPillar}
+          onSelectPillar={setProPillar}
+          mobileMenuOpen={mobileMenuOpen}
+          setMobileMenuOpen={setMobileMenuOpen}
+          projects={PROJECT_PROFILES}
+          activeProject={activeProject}
+          onChangeProject={(nextId) => {
+            setActiveProjectId(nextId);
+            const found = PROJECT_PROFILES.find((p) => p.id === nextId);
+            if (found) notify('success', t.v2.switchedProjectToast(found.name));
+          }}
+          currentBranch={workState.currentBranch}
+          onJumpToGit={() => handleNavigatePillar('workbench', { workbench: 'git' })}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onToggleCompanion={() => setCompanionOpen((o) => !o)}
+          companionOpen={companionOpen}
+          primaryAction={renderProPrimaryAction()}
+          counts={{
+            focusAlerts: focusAlertsCount,
+            delivery: activeTicketsCount + pendingReviewsCount,
+            workbench: notPushedCount + failingJestCount,
+            library: notes.length + knowledge.length,
+          }}
+        >
+          {proPillar === 'focus' && (
+            <ProFocusView
+              lang={lang}
+              tasks={tasks}
+              onAddTask={handleAddTask}
+              onToggleTask={handleToggleTask}
+              onDeleteTask={handleDeleteTask}
+              standup={standup}
+              onSaveDailyNote={handleSaveDailyNote}
+              tickets={tickets}
+              activeMissionTicket={activeMissionTicket}
+              onSelectMissionTicket={handleStartMission}
+              onUpdateTicket={handleUpdateTicket}
+              prs={prs}
+              workState={workState}
+              onUpdateWorkState={setWorkState}
+              knowledge={knowledge}
+              onNavigatePillar={handleNavigatePillar}
+              onOpenKnowledgeEntry={handleOpenKnowledgeEntry}
+              onLaunchAgent={handleLaunchClaude}
+              onHandoffToPR={handleHandoffTicketToPR}
+              onRequestConfirm={setPendingConfirmation}
+              onNotify={notify}
+              focusInputSignal={focusTaskSignal}
+            />
+          )}
+
+          {proPillar === 'delivery' && (
+            <ProDeliveryView
+              lang={lang}
+              designVersion={designVersion}
+              subTab={deliveryTab}
+              onChangeSubTab={setDeliveryTab}
+              showPreviewStates={showPreviewStates}
+              showStatePreviewBar={showStatePreviewBar}
+              sprints={sprints}
+              tickets={tickets}
+              prs={prs}
+              knowledge={knowledge}
+              activeMissionTicketId={activeMissionTicket?.id}
+              onAddTicket={handleAddTicket}
+              onUpdateTicket={handleUpdateTicket}
+              onStartTicketWork={handleStartTicketWork}
+              onOpenTicketNotes={handleOpenTicketNotes}
+              onOpenKnowledgeEntry={handleOpenKnowledgeEntry}
+              onLaunchAgent={handleLaunchClaude}
+              onRequestConfirm={setPendingConfirmation}
+              onNotify={notify}
+              onStartMission={handleStartMission}
+              onHandoffToPR={handleHandoffTicketToPR}
+              onUpdatePR={handleUpdatePR}
+              onOpenPRModal={handleOpenPRModal}
+              integrationStatus={integrationStatus}
+              syncingJira={syncingJira}
+              jiraSyncError={jiraSyncError}
+              onSyncJira={handleSyncJira}
+              syncingBitbucket={syncingBitbucket}
+              bitbucketSyncError={bitbucketSyncError}
+              onSyncBitbucket={handleSyncBitbucket}
+              showAddTicketForm={showAddTicketForm}
+              setShowAddTicketForm={setShowAddTicketForm}
+              initialOpenTicketId={initialOpenTicketId}
+              onClearInitialOpenTicket={() => setInitialOpenTicketId(null)}
+            />
+          )}
+
+          {proPillar === 'workbench' && (
+            <ProWorkbenchView
+              lang={lang}
+              designVersion={designVersion}
+              subTab={workbenchTab}
+              onChangeSubTab={setWorkbenchTab}
+              showPreviewStates={showPreviewStates}
+              showStatePreviewBar={showStatePreviewBar}
+              workState={workState}
+              tickets={tickets}
+              commands={commands}
+              e2eSpecs={e2eSpecs}
+              onUpdateE2ESpecs={setE2ESpecs}
+              onUpdateWorkState={setWorkState}
+              onLaunchAgent={handleLaunchClaude}
+              onNotify={notify}
+              initialTicket={workStartTicket}
+              onClearInitialTicket={() => setWorkStartTicket(null)}
+              fetchSignal={fetchSignal}
+              onTogglePinCommand={handleTogglePinCommand}
+              onRunCommand={handleRunCommand}
+              onAddCommand={handleAddCommand}
+              onDeleteCommand={handleDeleteCommand}
+              onOpenPalette={() => setPaletteOpen(true)}
+            />
+          )}
+
+          {proPillar === 'library' && (
+            <ProLibraryView
+              lang={lang}
+              designVersion={designVersion}
+              subTab={libraryTab}
+              onChangeSubTab={setLibraryTab}
+              showStatePreviewBar={showStatePreviewBar}
+              notes={notes}
+              selectedNoteId={selectedNoteId}
+              onSelectNote={setSelectedNoteId}
+              onSaveNote={handleSaveNote}
+              onCreateNote={handleCreateNote}
+              onOpenPRModal={handleOpenPRModal}
+              newNoteSignal={newNoteSignal}
+              knowledge={knowledge}
+              onAddKnowledge={handleAddKnowledge}
+              onUpdateKnowledge={handleUpdateKnowledge}
+              onDeleteKnowledge={handleDeleteKnowledge}
+              addKnowledgeSignal={addKnowledgeSignal}
+              initialKnowledgeId={initialKnowledgeId}
+              onClearInitialKnowledge={() => setInitialKnowledgeId(null)}
+              onNotify={notify}
+            />
+          )}
+
+          {proPillar === 'agents' && (
+            <AgentStudioV3
+              lang={lang}
+              tickets={tickets}
+              prs={prs}
+              workState={workState}
+              knowledge={knowledge}
+              recipes={recipes}
+              sessions={sessions}
+              worktreeSessions={worktreeSessions}
+              activeMissionTicket={activeMissionTicket}
+              onUpdateWorktreeSessions={setWorktreeSessions}
+              onLogSession={handleLogSession}
+              onDeleteSession={handleDeleteSession}
+              onOpenKnowledgeEntry={handleOpenKnowledgeEntry}
+              onOpenPRModal={handleOpenPRModal}
+              onNotify={notify}
+              launchTarget={claudeLaunchTarget}
+              onClearLaunchTarget={() => setClaudeLaunchTarget(null)}
+              copySignal={claudeCopySignal}
+            />
+          )}
+
+          {proPillar === 'settings' && (
+            <SettingsView
+              lang={lang}
+              onChangeLang={handleChangeLang}
+              designVersion={designVersion}
+              onChangeDesignVersion={setDesignVersion}
+              showPreviewStates={showPreviewStates}
+              onChangeShowPreviewStates={setShowPreviewStates}
+              integrationStatus={integrationStatus}
+              checkingStatus={checkingStatus}
+              onRefreshStatus={fetchIntegrationStatus}
+              onExportWorkspace={handleExportWorkspace}
+              onImportWorkspace={handleImportWorkspace}
+              onResetWorkspace={handleResetWorkspace}
+            />
+          )}
+        </ProShellV3>
+      ) : (
+        <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+          <aside className="hidden lg:block w-64 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-0 h-screen">
+            {navListContent}
+          </aside>
 
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
@@ -1418,6 +1884,8 @@ export default function App() {
               initialTab={workInitialTab}
               onClearInitialTab={() => setWorkInitialTab(null)}
               fetchSignal={fetchSignal}
+              e2eSpecs={e2eSpecs}
+              onUpdateE2ESpecs={setE2ESpecs}
             />
           )}
 
@@ -1429,6 +1897,9 @@ export default function App() {
               availableBranches={workState.branches.map((b) => b.name)}
               onTogglePin={handleTogglePinCommand}
               onRunCommand={handleRunCommand}
+              onAddCommand={handleAddCommand}
+              onDeleteCommand={handleDeleteCommand}
+              onNotify={notify}
               onOpenPalette={() => setPaletteOpen(true)}
             />
           )}
@@ -1521,6 +1992,30 @@ export default function App() {
           )}
         </main>
       </div>
+        </div>
+      )}
+
+      {/* V3 Pro Always-On Slide-Over AI Agent Companion */}
+      {isV3Pro && (
+        <AgentCompanionDrawer
+          open={companionOpen}
+          onClose={() => setCompanionOpen(false)}
+          lang={lang}
+          activeMissionTicket={activeMissionTicket}
+          workState={workState}
+          knowledge={knowledge}
+          launchTarget={companionTarget}
+          onClearLaunchTarget={() => setCompanionTarget(null)}
+          onLogSession={handleLogSession}
+          onExpandToStudio={(target) => {
+            if (target) setClaudeLaunchTarget(target);
+            setProPillar('agents');
+          }}
+          onOpenPRModal={handleOpenPRModal}
+          onNotify={notify}
+          onAddCommand={handleAddCommand}
+        />
+      )}
 
       {/* Global Confirmation Popup for Jira / Bitbucket changes */}
       <ConfirmSendModal
@@ -1529,7 +2024,7 @@ export default function App() {
         onCancel={() => setPendingConfirmation(null)}
       />
 
-      {/* Global Open Pull Request Modal with Confirmation Step & V3 Pre-Flight Gate */}
+      {/* Global Open Pull Request Modal with Confirmation Step & Pre-Flight Gate */}
       <OpenPRModal
         lang={lang}
         designVersion={designVersion}
@@ -1540,7 +2035,7 @@ export default function App() {
         onSubmitPR={handleSubmitNewPR}
       />
 
-      {/* Global Ctrl+K Command Palette (V1 commands-only / V2 universal search) */}
+      {/* Global Ctrl+K Command Palette (V1 commands-only / V2 & V3 Pro universal search) */}
       <CommandPaletteModal
         lang={lang}
         designVersion={designVersion}
@@ -1552,14 +2047,20 @@ export default function App() {
         notes={notes}
         onClose={() => setPaletteOpen(false)}
         onRunCommand={handleRunCommand}
-        onNavigate={setSection}
+        onNavigate={handlePaletteNavigate}
         onSelectTicket={handleOpenTicketFromPalette}
         onSelectKnowledge={handleOpenKnowledgeEntry}
         onSelectNote={handleOpenNoteFromPalette}
       />
 
+      {/* Creative Custom Edge Scrubber & Progress Beam (everywhere) */}
+      <ScrollScrubber
+        lang={lang}
+        routeKey={`${designVersion}:${section}:${proPillar}:${deliveryTab}:${workbenchTab}:${libraryTab}`}
+      />
+
       {/* Toast Notifications */}
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
-    </div>
+    </>
   );
 }

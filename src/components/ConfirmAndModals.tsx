@@ -150,7 +150,7 @@ export function OpenPRModal({
   const b = TRANSLATIONS[lang].bitbucket;
   const cm = TRANSLATIONS[lang].common;
   const v3 = TRANSLATIONS[lang].v3;
-  const isV3 = designVersion === 'v2';
+  const isV3 = designVersion !== 'v1';
 
   const [step, setStep] = useState<'form' | 'confirm'>('form');
   const [sourceBranch, setSourceBranch] = useState('');

@@ -22,12 +22,14 @@ import type {
   JiraTicket,
   RoboHydraScenarioId,
   WorkJob,
+  E2ETestSpec,
   WorkJobStatus,
   WorkState,
 } from '../types';
 import { formatRelativeDate } from '../lib/storage';
 import { ROBOHYDRA_SCENARIO_ROUTES } from '../lib/seedData';
 import { TRANSLATIONS, type Language } from '../lib/i18n';
+import { E2EStudioView } from './v3pro/E2EStudioView';
 
 interface WorkViewProps {
   lang: Language;
@@ -40,9 +42,11 @@ interface WorkViewProps {
   onNotify: (kind: 'success' | 'error', message: string) => void;
   initialTicket: JiraTicket | null;
   onClearInitialTicket: () => void;
-  initialTab?: 'git' | 'checks' | 'run' | null;
+  initialTab?: 'git' | 'checks' | 'run' | 'e2e' | null;
   onClearInitialTab?: () => void;
   fetchSignal: number;
+  e2eSpecs?: E2ETestSpec[];
+  onUpdateE2ESpecs?: (updater: (prev: E2ETestSpec[]) => E2ETestSpec[]) => void;
 }
 
 const BRANCH_STATE_PILL: Record<GitBranchState, string> = {
@@ -103,18 +107,21 @@ export function WorkView({
   initialTab,
   onClearInitialTab,
   fetchSignal,
+  e2eSpecs,
+  onUpdateE2ESpecs,
 }: WorkViewProps) {
   const w = TRANSLATIONS[lang].work;
   const cm = TRANSLATIONS[lang].common;
   const v2 = TRANSLATIONS[lang].v2;
   const v3 = TRANSLATIONS[lang].v3;
+  const pro = TRANSLATIONS[lang].pro;
   const branchStateLabels = TRANSLATIONS[lang].branchStates;
   const jobStatusLabels = TRANSLATIONS[lang].jobStatuses;
-  const isV2OrV3 = designVersion === 'v2';
-  const isV3 = designVersion === 'v2';
+  const isV2OrV3 = designVersion !== 'v1';
+  const isV3 = designVersion !== 'v1';
 
   const [rawListState, setListState] = useState<ListPreviewState>('normal');
-  const [workTab, setWorkTab] = useState<'git' | 'checks' | 'run'>(initialTab || 'git');
+  const [workTab, setWorkTab] = useState<'git' | 'checks' | 'run' | 'e2e'>(initialTab || 'git');
   const listState: ListPreviewState =
     isV2OrV3 && !showPreviewStates ? 'normal' : rawListState;
 
@@ -130,10 +137,13 @@ export function WorkView({
     workState.branches[0]?.name || workState.currentBranch
   );
 
-  // V2 Release Sync & Conflict Assist
+  // V2/V3 Release Sync & Conflict Assist + Inline Git Diff
   const [rebaseTarget, setRebaseTarget] = useState<string>(RELEASE_OPTIONS[0]);
   const [cherryPickTarget, setCherryPickTarget] = useState<string>(RELEASE_OPTIONS[1]);
   const [simulatedConflicts, setSimulatedConflicts] = useState<string[]>([]);
+  const [expandedDiffPath, setExpandedDiffPath] = useState<string | null>(
+    workState.changedFiles[0]?.path || null
+  );
 
   // Checks card
   const [library, setLibrary] = useState(LIBRARY_OPTIONS[0]);
@@ -710,41 +720,150 @@ export function WorkView({
                     {w.noChangedFiles}
                   </p>
                 ) : (
-                  <ul className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-md">
-                    {visibleFiles.map((file) => (
-                      <li
-                        key={file.path}
-                        className={`px-3.5 py-2 flex items-center justify-between gap-3 text-xs ${
-                          file.localKeepOut
-                            ? 'bg-slate-50/80 dark:bg-slate-950/60 text-slate-400 dark:text-slate-500'
-                            : 'text-slate-800 dark:text-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className={`font-mono font-semibold w-5 shrink-0 ${
-                              file.localKeepOut
-                                ? 'text-slate-400 dark:text-slate-600'
-                                : FILE_STATUS_STYLE[file.status] || 'text-slate-500'
-                            }`}
-                          >
-                            {file.status}
-                          </span>
-                          <span
-                            className={`font-mono truncate ${
-                              file.localKeepOut ? 'line-through decoration-slate-300 dark:decoration-slate-700' : ''
-                            }`}
-                          >
-                            {file.path}
-                          </span>
-                        </div>
-                        {file.localKeepOut && (
-                          <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-                            {w.localKeepOut}
-                          </span>
-                        )}
-                      </li>
-                    ))}
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-md overflow-hidden">
+                    {visibleFiles.map((file) => {
+                      const isExpanded = expandedDiffPath === file.path;
+                      const diffText =
+                        file.diffHunk ||
+                        `@@ -1,3 +1,5 @@\n // ${file.path}\n+ // Updated on ${workState.currentBranch}`;
+                      const diffLines = diffText.split('\n');
+
+                      return (
+                        <li
+                          key={file.path}
+                          className={`${
+                            file.localKeepOut
+                              ? 'bg-slate-50/80 dark:bg-slate-950/60 text-slate-400 dark:text-slate-500'
+                              : 'text-slate-800 dark:text-slate-200'
+                          }`}
+                        >
+                          <div className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedDiffPath((cur) =>
+                                  cur === file.path ? null : file.path
+                                )
+                              }
+                              className="flex items-center gap-2.5 min-w-0 flex-1 text-left hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                            >
+                              <span
+                                className={`font-mono font-semibold w-5 shrink-0 ${
+                                  file.localKeepOut
+                                    ? 'text-slate-400 dark:text-slate-600'
+                                    : FILE_STATUS_STYLE[file.status] || 'text-slate-500'
+                                }`}
+                              >
+                                {file.status}
+                              </span>
+                              <span
+                                className={`font-mono truncate ${
+                                  file.localKeepOut
+                                    ? 'line-through decoration-slate-300 dark:decoration-slate-700'
+                                    : ''
+                                }`}
+                              >
+                                {file.path}
+                              </span>
+                            </button>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              {(typeof file.additions === 'number' ||
+                                typeof file.deletions === 'number') && (
+                                <span className="hidden sm:inline-flex items-center gap-1 font-mono text-[11px] tabular-nums">
+                                  <span className="text-emerald-600 dark:text-emerald-400">
+                                    +{file.additions ?? 0}
+                                  </span>
+                                  <span className="text-red-600 dark:text-red-400">
+                                    -{file.deletions ?? 0}
+                                  </span>
+                                </span>
+                              )}
+                              {file.localKeepOut && (
+                                <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                                  {w.localKeepOut}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedDiffPath((cur) =>
+                                    cur === file.path ? null : file.path
+                                  )
+                                }
+                                className={`px-2 py-0.5 text-[11px] font-medium rounded border transition-colors whitespace-nowrap ${
+                                  isExpanded
+                                    ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
+                                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                }`}
+                              >
+                                {isExpanded ? pro.hideDiffBtn : pro.viewDiffBtn}
+                              </button>
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-950 text-slate-200">
+                              <div className="px-3.5 py-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span className="font-mono text-slate-400 truncate">
+                                  {file.path}
+                                </span>
+                                {onLaunchAgent && !file.localKeepOut && (
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onLaunchAgent({
+                                          type: 'ticket',
+                                          provider: 'claude',
+                                          targetFile: file.path,
+                                          mode: 'review',
+                                          customPrompt: `Review this git diff in ${file.path} for bugs, edge cases, and missing Jest tests:\n\n${diffText}`,
+                                        })
+                                      }
+                                      className="px-2 py-0.5 rounded bg-blue-600/20 text-blue-300 hover:bg-blue-600/35 transition-colors whitespace-nowrap"
+                                    >
+                                      {pro.auditDiffClaudeBtn}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onLaunchAgent({
+                                          type: 'ticket',
+                                          provider: 'opencode',
+                                          targetFile: file.path,
+                                          mode: 'review',
+                                          customPrompt: `Review this git diff in ${file.path} for bugs, edge cases, and missing Jest tests:\n\n${diffText}`,
+                                        })
+                                      }
+                                      className="px-2 py-0.5 rounded border border-slate-700 text-slate-300 hover:bg-slate-800 transition-colors whitespace-nowrap"
+                                    >
+                                      {pro.auditDiffOpenCodeBtn}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                              <pre className="p-3 overflow-x-auto text-[11px] font-mono leading-relaxed max-h-64 overflow-y-auto">
+                                {diffLines.map((line, idx) => {
+                                  const lineClass = line.startsWith('@@')
+                                    ? 'text-blue-400 bg-blue-950/30'
+                                    : line.startsWith('+')
+                                    ? 'text-emerald-300 bg-emerald-950/40'
+                                    : line.startsWith('-')
+                                    ? 'text-red-300 bg-red-950/40'
+                                    : 'text-slate-300';
+                                  return (
+                                    <div key={idx} className={`px-2 -mx-2 ${lineClass}`}>
+                                      {line || ' '}
+                                    </div>
+                                  );
+                                })}
+                              </pre>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>
@@ -1909,40 +2028,55 @@ export function WorkView({
   if (isV2OrV3) {
     return (
       <div className="space-y-5">
-        {/* V2/V3 Top row: Sub-tabs + Fetch / optional state preview */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div
-            role="tablist"
-            className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md"
-          >
-            {(
-              [
-                ['git', v2.workTabGit],
-                ['checks', v2.workTabChecks],
-                ['run', isV3 ? `${v2.workTabRun} & RoboHydra` : v2.workTabRun],
-              ] as const
-            ).map(([tabId, label]) => (
-              <button
-                key={tabId}
-                type="button"
-                role="tab"
-                aria-selected={workTab === tabId}
-                onClick={() => setWorkTab(tabId)}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
-                  workTab === tabId
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+        {/* V2 Top row: Sub-tabs + Fetch / optional state preview (hidden in V3 Pro because ProWorkbenchView provides unified tabs) */}
+        {designVersion !== 'v3' ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div
+              role="tablist"
+              className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md"
+            >
+              {(
+                [
+                  ['git', v2.workTabGit],
+                  ['checks', v2.workTabChecks],
+                  ['run', isV3 ? `${v2.workTabRun} & RoboHydra` : v2.workTabRun],
+                  ...(e2eSpecs && onUpdateE2ESpecs ? ([['e2e', pro.workbenchE2ETab]] as const) : []),
+                ] as const
+              ).map(([tabId, label]) => (
+                <button
+                  key={tabId}
+                  type="button"
+                  role="tab"
+                  aria-selected={workTab === tabId}
+                  onClick={() => setWorkTab(tabId)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                    workTab === tabId
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {renderStatePreviewBar()}
           </div>
+        ) : (
+          showPreviewStates && <div className="flex justify-end">{renderStatePreviewBar()}</div>
+        )}
 
-          {renderStatePreviewBar()}
-        </div>
-
-        {/* V2/V3 2-column split: Tabbed workspace left + Sticky live Jobs console right */}
+        {workTab === 'e2e' && e2eSpecs && onUpdateE2ESpecs ? (
+          <E2EStudioView
+            lang={lang}
+            specs={e2eSpecs}
+            tickets={tickets}
+            onUpdateSpecs={onUpdateE2ESpecs}
+            onLaunchAgent={(target) => onLaunchAgent?.(target)}
+            onNotify={onNotify}
+          />
+        ) : (
+        /* V2/V3 2-column split: Tabbed workspace left + Sticky live Jobs console right */
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           <div className="xl:col-span-7 space-y-6">
             {workTab === 'git' && (
@@ -2013,6 +2147,7 @@ export function WorkView({
 
           <div className="xl:col-span-5 xl:sticky xl:top-20">{renderJobsPanel(true)}</div>
         </div>
+        )}
       </div>
     );
   }

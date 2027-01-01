@@ -206,7 +206,7 @@ export function KnowledgeView({
   const k = t.knowledge;
   const cm = t.common;
   const v3 = t.v3;
-  const isV3 = designVersion === 'v2';
+  const isV3 = designVersion !== 'v1';
 
   const [search, setSearch] = useState('');
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');

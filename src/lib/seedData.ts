@@ -4,6 +4,7 @@ import type {
   BitbucketPR,
   DailyTask,
   DevCommandItem,
+  E2ETestSpec,
   FailingJestSpec,
   JiraSprint,
   JiraTicket,
@@ -465,11 +466,93 @@ export const INITIAL_WORK_STATE: WorkState = {
   currentBranch: 'feat/ENG-241-webhook-retry',
   lastUpdatedAt: hoursAgo(0.25),
   changedFiles: [
-    { path: 'libs/payments-api/src/webhooks/retryPolicy.ts', status: 'M' },
-    { path: 'libs/payments-api/src/webhooks/retryPolicy.spec.ts', status: 'A' },
-    { path: 'libs/payments-api/src/webhooks/handler.ts', status: 'M' },
-    { path: '.env.local', status: '??', localKeepOut: true },
-    { path: 'scripts/local-sandbox.override.json', status: 'M', localKeepOut: true },
+    {
+      path: 'libs/payments-api/src/webhooks/retryPolicy.ts',
+      status: 'M',
+      additions: 14,
+      deletions: 4,
+      diffHunk: `@@ -18,10 +18,20 @@ export interface RetryOptions {
+   baseDelayMs: number;
+   maxDelayMs: number;
++  jitterFactor?: number;
+ }
+ 
+ export function computeBackoffDelay(attempt: number, opts: RetryOptions): number {
+-  const raw = opts.baseDelayMs * Math.pow(2, attempt);
+-  return Math.min(raw, opts.maxDelayMs);
++  const exp = Math.min(opts.baseDelayMs * Math.pow(2, attempt), opts.maxDelayMs);
++  const jitter = opts.jitterFactor ?? 0.2;
++  const spread = exp * jitter;
++  const randomized = exp - spread / 2 + Math.random() * spread;
++  return Math.min(Math.round(randomized), opts.maxDelayMs);
+ }`,
+    },
+    {
+      path: 'libs/payments-api/src/webhooks/retryPolicy.spec.ts',
+      status: 'A',
+      additions: 18,
+      deletions: 0,
+      diffHunk: `@@ -0,0 +1,18 @@
++import { computeBackoffDelay } from './retryPolicy';
++
++describe('computeBackoffDelay', () => {
++  it('caps jittered delay strictly at maxDelayMs', () => {
++    for (let i = 0; i < 50; i++) {
++      const ms = computeBackoffDelay(8, {
++        baseDelayMs: 500,
++        maxDelayMs: 30_000,
++        jitterFactor: 0.25,
++      });
++      expect(ms).toBeLessThanOrEqual(30_000);
++    }
++  });
++});`,
+    },
+    {
+      path: 'libs/payments-api/src/webhooks/handler.ts',
+      status: 'M',
+      additions: 7,
+      deletions: 2,
+      diffHunk: `@@ -64,8 +64,13 @@ export async function handleWebhookEvent(req: WebhookRequest) {
+   const signatureOk = verifySignature(req.rawBody, req.headers['x-sig']);
+   if (!signatureOk) {
+-    return { status: 401, retryable: false };
++    logger.warn({ eventId: req.eventId }, 'Invalid webhook signature');
++    return { status: 401, retryable: false };
+   }
+-  return dispatchWithRetry(req.payload);
++  return dispatchWithRetry(req.payload, {
++    baseDelayMs: 500,
++    maxDelayMs: 30_000,
++    jitterFactor: 0.2,
++  });
+ }`,
+    },
+    {
+      path: '.env.local',
+      status: '??',
+      localKeepOut: true,
+      additions: 4,
+      deletions: 0,
+      diffHunk: `@@ -0,0 +1,4 @@
++ROBOHYDRA_PORT=3001
++LOCAL_APP_VERSION=2.19.0-local
++JIRA_MOCK_MODE=true
++DEBUG_NX_CACHE=1`,
+    },
+    {
+      path: 'scripts/local-sandbox.override.json',
+      status: 'M',
+      localKeepOut: true,
+      additions: 2,
+      deletions: 1,
+      diffHunk: `@@ -2,4 +2,5 @@
+ {
+-  "scenario": "happy_path"
++  "scenario": "3ds_challenge",
++  "latencyMs": 180
+ }`,
+    },
   ],
   branches: [
     {
@@ -1145,5 +1228,143 @@ pnpm --filter auth-core test src/oauth/tokenManager.spec.ts
     updatedAt: daysAgo(4),
     content:
       'Tableau de bord temps réel pour suivre le taux de retry webhook, les délais de file SQS et la latence P95.',
+  },
+];
+
+export const INITIAL_E2E_SPECS: E2ETestSpec[] = [
+  {
+    id: 'e2e-checkout-3ds-retry',
+    name: '3DS Challenge & Webhook Retry Banner',
+    project: 'checkout-e2e',
+    filePath: 'apps/checkout-e2e/src/e2e/3ds-retry.spec.ts',
+    ticketKey: 'ENG-241',
+    roboHydraScenario: '3ds_challenge',
+    tags: ['critical', 'checkout', '3ds'],
+    status: 'failed',
+    durationMs: 4820,
+    lastRunAt: hoursAgo(0.4),
+    errorSnippet:
+      'Error: expect(locator).toBeVisible() — Timed out 3000ms waiting for [data-testid="retry-banner"] after 3DS challenge timeout',
+    steps: [
+      { id: 's1', label: 'Load RoboHydra scenario: 3ds_challenge', status: 'passed', durationMs: 140 },
+      { id: 's2', label: 'Navigate to /checkout and fill test card', status: 'passed', durationMs: 890 },
+      { id: 's3', label: 'Complete 3DS iframe challenge modal', status: 'passed', durationMs: 1620 },
+      { id: 's4', label: 'Assert retry banner & idempotency badge visible', status: 'failed', durationMs: 2170 },
+    ],
+    code: `import { test, expect } from '@playwright/test';
+
+test('3DS challenge displays retry banner on transient timeout', async ({ page, request }) => {
+  await request.post('http://localhost:3001/robohydra-admin/scenario', {
+    data: { scenario: '3ds_challenge' },
+  });
+
+  await page.goto('/checkout?order=ORD-9021');
+  await page.getByTestId('pay-submit').click();
+  await page.frameLocator('#three-ds-frame').getByRole('button', { name: 'Authorize' }).click();
+
+  await expect(page.getByTestId('retry-banner')).toBeVisible();
+  await expect(page.getByTestId('payment-status')).toHaveText('Retrying securely');
+});`,
+    lastLog: [
+      '$ npx nx e2e checkout-e2e --spec=src/e2e/3ds-retry.spec.ts --project=chromium',
+      '  ✓ [robohydra] active scenario switched to 3ds_challenge (140ms)',
+      '  ✓ [chromium] navigate /checkout & submit card (890ms)',
+      '  ✓ [chromium] 3DS challenge iframe authorized (1620ms)',
+      '  ✕ [chromium] expect(getByTestId("retry-banner")).toBeVisible() failed after 3000ms',
+    ],
+  },
+  {
+    id: 'e2e-checkout-happy-path',
+    name: 'Checkout Happy Path & Receipt Download',
+    project: 'checkout-e2e',
+    filePath: 'apps/checkout-e2e/src/e2e/checkout-happy-path.spec.ts',
+    ticketKey: 'ENG-241',
+    roboHydraScenario: 'happy_path',
+    tags: ['smoke', 'checkout'],
+    status: 'passed',
+    durationMs: 3140,
+    lastRunAt: hoursAgo(0.8),
+    steps: [
+      { id: 's1', label: 'Load RoboHydra scenario: happy_path', status: 'passed', durationMs: 110 },
+      { id: 's2', label: 'Submit payment with SEPA / Visa card', status: 'passed', durationMs: 1250 },
+      { id: 's3', label: 'Verify confirmation receipt & invoice number', status: 'passed', durationMs: 1780 },
+    ],
+    code: `import { test, expect } from '@playwright/test';
+
+test('completes checkout and renders confirmation receipt', async ({ page }) => {
+  await page.goto('/checkout?order=ORD-9022');
+  await page.getByTestId('pay-submit').click();
+
+  await expect(page.getByTestId('receipt-card')).toBeVisible();
+  await expect(page.getByTestId('receipt-total')).toContainText('149,00 €');
+});`,
+    lastLog: [
+      '$ npx nx e2e checkout-e2e --spec=src/e2e/checkout-happy-path.spec.ts --project=chromium',
+      '  ✓ [robohydra] active scenario: happy_path',
+      '  ✓ 1 passed (3.1s)',
+    ],
+  },
+  {
+    id: 'e2e-gateway-500-fallback',
+    name: 'Gateway 500 Graceful Error & Recovery CTA',
+    project: 'payments-e2e',
+    filePath: 'apps/payments-e2e/src/e2e/gateway-500.spec.ts',
+    ticketKey: 'ENG-238',
+    roboHydraScenario: 'gateway_500',
+    tags: ['resilience', 'payments'],
+    status: 'passed',
+    durationMs: 2680,
+    lastRunAt: hoursAgo(2.2),
+    steps: [
+      { id: 's1', label: 'Load RoboHydra scenario: gateway_500', status: 'passed', durationMs: 125 },
+      { id: 's2', label: 'Trigger payment authorization POST /v2/payments', status: 'passed', durationMs: 920 },
+      { id: 's3', label: 'Verify non-blocking error banner and safe retry button', status: 'passed', durationMs: 1635 },
+    ],
+    code: `import { test, expect } from '@playwright/test';
+
+test('shows recoverable alert when gateway returns 500', async ({ page, request }) => {
+  await request.post('http://localhost:3001/robohydra-admin/scenario', {
+    data: { scenario: 'gateway_500' },
+  });
+
+  await page.goto('/checkout?order=ORD-9023');
+  await page.getByTestId('pay-submit').click();
+
+  await expect(page.getByRole('alert')).toContainText('temporarily unavailable');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled();
+});`,
+    lastLog: [
+      '$ npx nx e2e payments-e2e --spec=src/e2e/gateway-500.spec.ts --project=chromium',
+      '  ✓ [robohydra] active scenario: gateway_500',
+      '  ✓ 1 passed (2.7s)',
+    ],
+  },
+  {
+    id: 'e2e-invoices-empty-state',
+    name: 'Invoice Filters & Empty State UX',
+    project: 'portal-e2e',
+    filePath: 'apps/portal-e2e/src/e2e/invoice-filters.spec.ts',
+    ticketKey: 'ENG-246',
+    roboHydraScenario: 'empty_state',
+    tags: ['regression', 'portal'],
+    status: 'idle',
+    durationMs: 0,
+    steps: [
+      { id: 's1', label: 'Load RoboHydra scenario: empty_state', status: 'pending', durationMs: 0 },
+      { id: 's2', label: 'Apply date & status filter on /invoices', status: 'pending', durationMs: 0 },
+      { id: 's3', label: 'Verify empty state message & reset filters button', status: 'pending', durationMs: 0 },
+    ],
+    code: `import { test, expect } from '@playwright/test';
+
+test('renders empty state when no invoices match filters', async ({ page, request }) => {
+  await request.post('http://localhost:3001/robohydra-admin/scenario', {
+    data: { scenario: 'empty_state' },
+  });
+
+  await page.goto('/invoices');
+  await page.getByLabel('Status').selectOption('overdue');
+  await expect(page.getByTestId('invoices-empty')).toBeVisible();
+});`,
+    lastLog: ['$ npx nx e2e portal-e2e --spec=src/e2e/invoice-filters.spec.ts'],
   },
 ];

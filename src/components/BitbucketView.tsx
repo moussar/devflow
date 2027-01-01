@@ -95,7 +95,7 @@ export function BitbucketView({
   const b = t.bitbucket;
   const cm = t.common;
   const v3 = t.v3;
-  const isV2 = designVersion === 'v2';
+  const isV2 = designVersion !== 'v1';
 
   const [search, setSearch] = useState('');
   const [mergedExpanded, setMergedExpanded] = useState(false);

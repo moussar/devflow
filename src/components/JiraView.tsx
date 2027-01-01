@@ -120,8 +120,8 @@ export function JiraView({
   const cm = t.common;
   const v2 = t.v2;
   const v3 = t.v3;
-  const isV2 = designVersion === 'v2';
-  const isV3 = designVersion === 'v2';
+  const isV2 = designVersion !== 'v1';
+  const isV3 = designVersion !== 'v1';
 
   const [selectedSprint, setSelectedSprint] = useState<string>('all');
   const [search, setSearch] = useState('');

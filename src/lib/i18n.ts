@@ -343,6 +343,48 @@ export interface Translations {
     paletteEmpty: string;
     paletteHint: string;
     paletteShortcut: string;
+    wikiTitle: string;
+    wikiSubtitle: string;
+    addCommandBtn: string;
+    proposeClaudeBtn: string;
+    proposeOpenCodeBtn: string;
+    copyCmdBtn: string;
+    copiedToast: string;
+    deleteCmdAria: string;
+    deletedToast: (name: string) => string;
+    addedToast: (name: string) => string;
+    saveToWikiBtn: string;
+    savedToWikiLabel: string;
+    savedFromAgentToast: (name: string) => string;
+    sourceLabels: {
+      preset: string;
+      user: string;
+      claude: string;
+      opencode: string;
+    };
+    quickBarTitle: string;
+    quickBarManageBtn: string;
+    quickBarEmptyHint: string;
+    modalTitle: string;
+    modalTitleAgent: (agent: 'claude' | 'opencode') => string;
+    modalDesc: string;
+    fieldName: string;
+    fieldNamePlaceholder: string;
+    fieldDesc: string;
+    fieldDescPlaceholder: string;
+    fieldFamily: string;
+    fieldSource: string;
+    fieldTemplate: string;
+    fieldTemplatePlaceholder: string;
+    fieldTemplateHint: string;
+    fieldDetectedVars: string;
+    fieldNoVars: string;
+    fieldDefaultVal: string;
+    fieldPinOnCreate: string;
+    previewLabel: string;
+    cancelBtn: string;
+    saveBtn: string;
+    validationRequired: string;
   };
   notes: {
     handoffGroup: string;
@@ -699,6 +741,147 @@ export interface Translations {
     // Auto-Standup Draft
     autoDraftStandupBtn: string;
     autoDraftStandupToast: string;
+  };
+  pro: {
+    v3Short: string;
+    v3Label: string;
+    designCardDesc: string;
+    // 5 Pillars
+    pillarFocus: string;
+    pillarDelivery: string;
+    pillarWorkbench: string;
+    pillarLibrary: string;
+    pillarAgents: string;
+    pillarSettings: string;
+    // Top bar & Companion
+    searchPlaceholder: string;
+    companionBtn: string;
+    companionTitle: string;
+    companionSubtitle: string;
+    companionExpandBtn: string;
+    companionContextLabel: string;
+    companionPromptPlaceholder: string;
+    companionRunBtn: string;
+    companionCopyCmdBtn: string;
+    companionCopiedToast: string;
+    companionEmptyHint: string;
+    companionQuickPrompts: {
+      plan: string;
+      fixTests: string;
+      reviewDiff: string;
+      writePR: string;
+    };
+    // Focus Cockpit
+    missionSelectorLabel: string;
+    activeMissionTitle: string;
+    missionPipelineLabel: string;
+    missionStackLabel: string;
+    affectedLibsLabel: string;
+    roboHydraLabel: string;
+    timerStart: string;
+    timerPause: string;
+    timerLogBtn: string;
+    timerLoggedToast: (minutes: number, key: string) => string;
+    actionQueueTitle: string;
+    actionQueueEmpty: string;
+    queueFilterAll: string;
+    queueFilterFeedback: string;
+    queueFilterReviews: string;
+    queueFilterJest: string;
+    queueFilterGit: string;
+    queueKindFeedback: string;
+    queueKindReview: string;
+    queueKindJest: string;
+    queueKindGit: string;
+    openInDelivery: string;
+    openInWorkbench: string;
+    pulseTickets: string;
+    pulseInReview: string;
+    pulseMyPRs: string;
+    pulseToReview: string;
+    pulseUnpushed: string;
+    pulseChangedFiles: string;
+    todayTasksTab: string;
+    todayStandupTab: string;
+    pinnedDocsTitle: string;
+    // Delivery Unified
+    deliverySplitTab: string;
+    deliveryJiraTab: string;
+    deliveryBitbucketTab: string;
+    splitTicketsHeader: string;
+    splitPRsHeader: string;
+    splitFilterLinkedOnly: string;
+    splitShowAllPRs: string;
+    splitNoMatchingPRs: string;
+    splitSelectHint: string;
+    // Workbench Unified
+    workbenchGitTab: string;
+    workbenchNxTab: string;
+    workbenchRoboTab: string;
+    workbenchE2ETab: string;
+    workbenchCommandsTab: string;
+    // Library Unified
+    libraryNotesTab: string;
+    libraryKnowledgeTab: string;
+    // Rail tooltips & compact controls
+    railDesignLabel: string;
+    railThemeToggle: string;
+    railLangToggle: string;
+    railZoomReset: string;
+    // Inline Git Diff Viewer
+    viewDiffBtn: string;
+    hideDiffBtn: string;
+    diffViewerTitle: string;
+    auditDiffClaudeBtn: string;
+    auditDiffOpenCodeBtn: string;
+    openFullDiffStudioBtn: string;
+    // E2E Tests Studio
+    e2eTitle: string;
+    e2eSubtitle: string;
+    e2eNewTestBtn: string;
+    e2eRunAllBtn: string;
+    e2eRunningBtn: string;
+    e2ePlayBtn: string;
+    e2eSearchPlaceholder: string;
+    e2eFilterAll: string;
+    e2eFilterPassed: string;
+    e2eFilterFailed: string;
+    e2eFilterIdle: string;
+    e2eEnvLabel: string;
+    e2eEnvLocalRobo: string;
+    e2eEnvDev: string;
+    e2eEnvStaging: string;
+    e2eBrowserLabel: string;
+    e2eHeadedToggle: string;
+    e2eStatusPassed: string;
+    e2eStatusFailed: string;
+    e2eStatusRunning: string;
+    e2eStatusIdle: string;
+    e2eTabSteps: string;
+    e2eTabCode: string;
+    e2eTabConsole: string;
+    e2eSaveCodeBtn: string;
+    e2eCodeSavedToast: string;
+    e2eSpecCreatedToast: (name: string) => string;
+    e2eSpecDeletedToast: (name: string) => string;
+    e2eRunStartedToast: (name: string) => string;
+    e2eRunPassedToast: (name: string) => string;
+    e2eRunFailedToast: (name: string) => string;
+    e2eCreateTitle: string;
+    e2eNameLabel: string;
+    e2eNamePlaceholder: string;
+    e2eProjectLabel: string;
+    e2eFilePathLabel: string;
+    e2eTicketLabel: string;
+    e2eNoTicket: string;
+    e2eScenarioLabel: string;
+    e2eTagsLabel: string;
+    e2eCodeLabel: string;
+    e2eGenerateClaudeBtn: string;
+    e2eGenerateOpenCodeBtn: string;
+    e2eCreateSubmitBtn: string;
+    e2eEmptyList: string;
+    e2eDeleteConfirm: string;
   };
 }
 
@@ -1111,17 +1294,60 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       runBtn: 'Lancer',
       lastRunLabel: 'Dernier run',
       neverRun: 'Jamais lancé',
-      pinAria: 'Épingler en favori',
-      unpinAria: 'Retirer des favoris',
+      pinAria: 'Épingler en accès rapide',
+      unpinAria: 'Retirer de l’accès rapide',
       emptyTitle: 'Aucune commande trouvée.',
       emptyDesc: 'Essayez un autre mot-clé ou changez de famille.',
-      errorLoadMsg: 'Impossible de charger le catalogue de commandes.',
+      errorLoadMsg: 'Impossible de charger la base de commandes.',
       commandStartedToast: (name) => `Commande lancée : ${name}`,
       paletteTitle: 'Palette de commandes',
       palettePlaceholder: 'Tapez pour trouver et lancer une commande...',
       paletteEmpty: 'Aucune commande correspondante.',
       paletteHint: 'Entrée pour lancer · Échap pour fermer',
       paletteShortcut: 'Ctrl+K',
+      wikiTitle: 'Base de commandes',
+      wikiSubtitle: 'Wiki partagé alimenté par vous, Claude Code ou OpenCode. Épinglez vos favorites pour les retrouver dans la barre rapide de l’Atelier et Ctrl+K.',
+      addCommandBtn: 'Nouvelle commande',
+      proposeClaudeBtn: 'Suggérer (Claude)',
+      proposeOpenCodeBtn: 'Suggérer (OpenCode)',
+      copyCmdBtn: 'Copier',
+      copiedToast: 'Commande copiée dans le presse-papiers.',
+      deleteCmdAria: 'Supprimer la commande',
+      deletedToast: (name) => `Commande supprimée : ${name}`,
+      addedToast: (name) => `Ajoutée à la base : ${name}`,
+      saveToWikiBtn: 'Enregistrer dans la base',
+      savedToWikiLabel: 'Enregistrée',
+      savedFromAgentToast: (name) => `Commande ajoutée au wiki : ${name}`,
+      sourceLabels: {
+        preset: 'Prédéfinie',
+        user: 'Ajoutée par vous',
+        claude: 'Ajoutée par Claude',
+        opencode: 'Ajoutée par OpenCode',
+      },
+      quickBarTitle: 'Accès rapide',
+      quickBarManageBtn: 'Gérer',
+      quickBarEmptyHint: 'Épinglez des commandes dans la base pour les lancer ici en 1 clic.',
+      modalTitle: 'Nouvelle commande',
+      modalTitleAgent: (agent) =>
+        agent === 'claude' ? 'Suggestion de Claude Code' : 'Suggestion d’OpenCode',
+      modalDesc: 'Ajoutez une commande réutilisable au wiki. Les variables {{library}}, {{testFile}}, {{version}} et {{branch}} sont détectées automatiquement.',
+      fieldName: 'Nom',
+      fieldNamePlaceholder: 'Ex. Typecheck libs affectées',
+      fieldDesc: 'Description',
+      fieldDescPlaceholder: 'À quoi sert cette commande et quand la lancer...',
+      fieldFamily: 'Famille',
+      fieldSource: 'Source',
+      fieldTemplate: 'Commande CLI',
+      fieldTemplatePlaceholder: 'npx nx test {{library}} --testFile={{testFile}}',
+      fieldTemplateHint: 'Cliquez pour insérer une variable dynamique :',
+      fieldDetectedVars: 'Variables détectées',
+      fieldNoVars: 'Aucune variable dynamique détectée.',
+      fieldDefaultVal: 'Valeur par défaut',
+      fieldPinOnCreate: 'Épingler dans la barre rapide de l’Atelier',
+      previewLabel: 'Aperçu résolu',
+      cancelBtn: 'Annuler',
+      saveBtn: 'Enregistrer dans la base',
+      validationRequired: 'Le nom et la commande CLI sont obligatoires.',
     },
     notes: {
       handoffGroup: 'Notes de passation',
@@ -1299,9 +1525,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       v2Short: 'V2',
       designCardTitle: "Version du design d'interface",
       designCardDesc:
-        'Comparez instantanément le design initial (V1) et la version V2 (workflow complet React / Nx / Jest / RoboHydra + Claude Code & OpenCode).',
+        'Comparez instantanément V1 (initial), V2 (classique) et V3 Pro (cockpit unifié 5 piliers + Compagnon IA toujours accessible).',
       v1Label: 'V1 — Initial',
-      v2Label: 'V2 — Recommandé (Stack Agents)',
+      v2Label: 'V2 — Stack Agents',
       groupDaily: 'Quotidien',
       groupDelivery: 'Livraison',
       groupDocsAi: 'Docs & IA',
@@ -1496,6 +1722,140 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       cherryPickStartedToast: (branch) => `Cherry-pick lancé vers ${branch}.`,
       autoDraftStandupBtn: "Rédiger depuis l'activité du jour",
       autoDraftStandupToast: 'Brouillon de daily généré depuis vos tickets, PRs et branche.',
+    },
+    pro: {
+      v3Short: 'V3 Pro',
+      v3Label: 'V3 Pro — Cockpit Unifié',
+      designCardDesc:
+        'Comparez V1 (initial), V2 (sidebar classique) et V3 Pro (cockpit centré mission, 5 piliers unifiés et Compagnon IA latéral).',
+      pillarFocus: 'Focus',
+      pillarDelivery: 'Livraison',
+      pillarWorkbench: 'Atelier',
+      pillarLibrary: 'Bibliothèque',
+      pillarAgents: 'Agents IA',
+      pillarSettings: 'Réglages',
+      searchPlaceholder: 'Rechercher un ticket, une PR, une commande, Confluence...',
+      companionBtn: 'Compagnon IA',
+      companionTitle: 'Compagnon Claude & OpenCode',
+      companionSubtitle: 'Agissez sans quitter votre écran courant',
+      companionExpandBtn: 'Ouvrir Studio complet',
+      companionContextLabel: 'Contexte injecté',
+      companionPromptPlaceholder: 'Décrivez la correction, le test Jest ou l’analyse attendue...',
+      companionRunBtn: 'Exécuter',
+      companionCopyCmdBtn: 'Copier CLI',
+      companionCopiedToast: 'Commande CLI copiée.',
+      companionEmptyHint:
+        'Sélectionnez un raccourci ci-dessous ou lancez une action depuis un ticket, une PR ou un test Jest.',
+      companionQuickPrompts: {
+        plan: 'Planifier le ticket actif',
+        fixTests: 'Corriger les tests Jest',
+        reviewDiff: 'Auditer le diff courant',
+        writePR: 'Rédiger la description PR',
+      },
+      missionSelectorLabel: 'Changer de mission',
+      activeMissionTitle: 'Mission active',
+      missionPipelineLabel: 'Parcours Ticket → PR',
+      missionStackLabel: 'Contexte Monorepo actif',
+      affectedLibsLabel: 'Libs Nx impactées',
+      roboHydraLabel: 'Scénario RoboHydra',
+      timerStart: 'Chrono',
+      timerPause: 'Pause',
+      timerLogBtn: 'Logger',
+      timerLoggedToast: (minutes, key) => `${minutes} min enregistrées sur ${key}.`,
+      actionQueueTitle: 'Actions prioritaires',
+      actionQueueEmpty: 'Tout est au vert — aucun blocage critique détecté.',
+      queueFilterAll: 'Tout',
+      queueFilterFeedback: 'Retours PR',
+      queueFilterReviews: 'À relire',
+      queueFilterJest: 'Tests Jest',
+      queueFilterGit: 'Git',
+      queueKindFeedback: 'Commentaire PR',
+      queueKindReview: 'Revue attendue',
+      queueKindJest: 'Échec Jest',
+      queueKindGit: 'Branche locale',
+      openInDelivery: 'Ouvrir Livraison',
+      openInWorkbench: 'Ouvrir Atelier',
+      pulseTickets: 'Tickets ouverts',
+      pulseInReview: 'En revue',
+      pulseMyPRs: 'Mes PRs',
+      pulseToReview: 'À relire',
+      pulseUnpushed: 'Non poussées',
+      pulseChangedFiles: 'Fichiers modifiés',
+      todayTasksTab: 'Tâches du jour',
+      todayStandupTab: 'Note Daily',
+      pinnedDocsTitle: 'Docs & règles épinglés',
+      deliverySplitTab: 'Vue croisée Jira ↔ PRs',
+      deliveryJiraTab: 'Tableau Jira',
+      deliveryBitbucketTab: 'Pull requests',
+      splitTicketsHeader: 'Sprint & Tickets',
+      splitPRsHeader: 'Pull requests associées',
+      splitFilterLinkedOnly: 'Filtrées sur le ticket',
+      splitShowAllPRs: 'Afficher toutes les PRs',
+      splitNoMatchingPRs: 'Aucune PR liée à ce ticket pour le moment.',
+      splitSelectHint: 'Sélectionnez un ticket à gauche pour isoler ses PRs à droite.',
+      workbenchGitTab: 'Git & Releases',
+      workbenchNxTab: 'Nx, Jest & Couverture',
+      workbenchRoboTab: 'RoboHydra & App',
+      workbenchE2ETab: 'Tests E2E',
+      workbenchCommandsTab: 'Commandes',
+      libraryNotesTab: 'Notes & Handoff',
+      libraryKnowledgeTab: 'Confluence, Wiki & Règles IA',
+      railDesignLabel: 'Version',
+      railThemeToggle: 'Thème clair / sombre',
+      railLangToggle: 'Changer la langue',
+      railZoomReset: 'Réinitialiser le zoom',
+      viewDiffBtn: 'Voir diff',
+      hideDiffBtn: 'Masquer diff',
+      diffViewerTitle: 'Diff du fichier modifié',
+      auditDiffClaudeBtn: 'Auditer (Claude)',
+      auditDiffOpenCodeBtn: 'Auditer (OpenCode)',
+      openFullDiffStudioBtn: 'Revue complète des diffs',
+      e2eTitle: 'Studio Tests E2E',
+      e2eSubtitle: 'Gérez, créez et lancez vos scénarios Playwright / Nx couplés aux mocks RoboHydra.',
+      e2eNewTestBtn: 'Nouveau test E2E',
+      e2eRunAllBtn: 'Tout lancer',
+      e2eRunningBtn: 'Exécution...',
+      e2ePlayBtn: 'Play',
+      e2eSearchPlaceholder: 'Filtrer par nom, fichier, tag ou ticket Jira...',
+      e2eFilterAll: 'Tous',
+      e2eFilterPassed: 'Réussis',
+      e2eFilterFailed: 'Échoués',
+      e2eFilterIdle: 'À lancer',
+      e2eEnvLabel: 'Environnement',
+      e2eEnvLocalRobo: 'Local + RoboHydra',
+      e2eEnvDev: 'DEV',
+      e2eEnvStaging: 'Staging',
+      e2eBrowserLabel: 'Navigateur',
+      e2eHeadedToggle: 'Mode visible (headed)',
+      e2eStatusPassed: 'Réussi',
+      e2eStatusFailed: 'Échoué',
+      e2eStatusRunning: 'En cours',
+      e2eStatusIdle: 'Prêt',
+      e2eTabSteps: 'Étapes & Replay',
+      e2eTabCode: 'Code du test',
+      e2eTabConsole: 'Console & Trace',
+      e2eSaveCodeBtn: 'Enregistrer le code',
+      e2eCodeSavedToast: 'Code du test E2E enregistré.',
+      e2eSpecCreatedToast: (name) => `Test E2E "${name}" créé et prêt à être lancé.`,
+      e2eSpecDeletedToast: (name) => `Test E2E "${name}" supprimé.`,
+      e2eRunStartedToast: (name) => `Exécution E2E lancée : ${name}`,
+      e2eRunPassedToast: (name) => `Test E2E réussi : ${name}`,
+      e2eRunFailedToast: (name) => `Test E2E en échec : ${name}`,
+      e2eCreateTitle: 'Créer un scénario de test E2E',
+      e2eNameLabel: 'Nom du scénario',
+      e2eNamePlaceholder: 'Ex: Paiement 3DS avec retry automatique',
+      e2eProjectLabel: 'Projet Nx E2E',
+      e2eFilePathLabel: 'Chemin du fichier spec',
+      e2eTicketLabel: 'Ticket Jira lié',
+      e2eNoTicket: 'Aucun ticket lié',
+      e2eScenarioLabel: 'Scénario RoboHydra requis',
+      e2eTagsLabel: 'Tags (séparés par virgule)',
+      e2eCodeLabel: 'Code Playwright / Spec',
+      e2eGenerateClaudeBtn: 'Générer (Claude)',
+      e2eGenerateOpenCodeBtn: 'Générer (OpenCode)',
+      e2eCreateSubmitBtn: 'Créer le test E2E',
+      e2eEmptyList: 'Aucun test E2E ne correspond à vos filtres.',
+      e2eDeleteConfirm: 'Supprimer ce test E2E',
     },
   },
   en: {
@@ -1906,17 +2266,60 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       runBtn: 'Run',
       lastRunLabel: 'Last run',
       neverRun: 'Never run',
-      pinAria: 'Pin favourite command',
-      unpinAria: 'Unpin favourite command',
+      pinAria: 'Pin to quick-launch',
+      unpinAria: 'Remove from quick-launch',
       emptyTitle: 'No commands found.',
       emptyDesc: 'Try a different search term or switch family.',
-      errorLoadMsg: 'Unable to load commands list.',
+      errorLoadMsg: 'Unable to load command wiki.',
       commandStartedToast: (name) => `Started command: ${name}`,
       paletteTitle: 'Command palette',
       palettePlaceholder: 'Type to find and run a command...',
       paletteEmpty: 'No matching commands.',
       paletteHint: 'Enter to run · Esc to close',
       paletteShortcut: 'Ctrl+K',
+      wikiTitle: 'Command Wiki',
+      wikiSubtitle: 'Shared command library curated by you, Claude Code, or OpenCode. Pin favourites to run them from the Workbench quick-launch bar and Ctrl+K.',
+      addCommandBtn: 'New command',
+      proposeClaudeBtn: 'Suggest (Claude)',
+      proposeOpenCodeBtn: 'Suggest (OpenCode)',
+      copyCmdBtn: 'Copy',
+      copiedToast: 'Command copied to clipboard.',
+      deleteCmdAria: 'Delete command',
+      deletedToast: (name) => `Deleted command: ${name}`,
+      addedToast: (name) => `Added to wiki: ${name}`,
+      saveToWikiBtn: 'Save to command wiki',
+      savedToWikiLabel: 'Saved',
+      savedFromAgentToast: (name) => `Added to wiki: ${name}`,
+      sourceLabels: {
+        preset: 'Preset',
+        user: 'Added by you',
+        claude: 'Added by Claude',
+        opencode: 'Added by OpenCode',
+      },
+      quickBarTitle: 'Quick run',
+      quickBarManageBtn: 'Manage',
+      quickBarEmptyHint: 'Pin commands in the wiki to run them here in 1 click.',
+      modalTitle: 'New command',
+      modalTitleAgent: (agent) =>
+        agent === 'claude' ? 'Claude Code suggestion' : 'OpenCode suggestion',
+      modalDesc: 'Save a reusable command to the wiki. {{library}}, {{testFile}}, {{version}}, and {{branch}} tokens are auto-detected.',
+      fieldName: 'Name',
+      fieldNamePlaceholder: 'e.g. Typecheck affected libs',
+      fieldDesc: 'Description',
+      fieldDescPlaceholder: 'What this command does and when to use it...',
+      fieldFamily: 'Family',
+      fieldSource: 'Source',
+      fieldTemplate: 'CLI command',
+      fieldTemplatePlaceholder: 'npx nx test {{library}} --testFile={{testFile}}',
+      fieldTemplateHint: 'Click to insert a dynamic token:',
+      fieldDetectedVars: 'Detected variables',
+      fieldNoVars: 'No dynamic variables detected.',
+      fieldDefaultVal: 'Default value',
+      fieldPinOnCreate: 'Pin to Workbench quick-launch bar',
+      previewLabel: 'Resolved preview',
+      cancelBtn: 'Cancel',
+      saveBtn: 'Save to wiki',
+      validationRequired: 'Name and CLI command are required.',
     },
     notes: {
       handoffGroup: 'Hand-off notes',
@@ -2094,9 +2497,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       v2Short: 'V2',
       designCardTitle: 'Interface design version',
       designCardDesc:
-        'Instantly compare the original layout (V1) with V2 (full React / Nx / Jest / RoboHydra workflow with Claude Code & OpenCode).',
+        'Instantly compare V1 (original), V2 (classic sidebar), and V3 Pro (5-pillar unified cockpit with always-on AI Companion).',
       v1Label: 'V1 — Original',
-      v2Label: 'V2 — Recommended (Agentic Stack)',
+      v2Label: 'V2 — Agentic Stack',
       groupDaily: 'Daily',
       groupDelivery: 'Delivery',
       groupDocsAi: 'Docs & AI',
@@ -2291,6 +2694,140 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       cherryPickStartedToast: (branch) => `Cherry-picking commit onto ${branch}.`,
       autoDraftStandupBtn: "Draft from today's activity",
       autoDraftStandupToast: 'Daily note drafted from your tickets, PRs, and active branch.',
+    },
+    pro: {
+      v3Short: 'V3 Pro',
+      v3Label: 'V3 Pro — Unified Cockpit',
+      designCardDesc:
+        'Compare V1 (original), V2 (classic sidebar), and V3 Pro (mission-centric 5-pillar cockpit with slide-over AI Companion).',
+      pillarFocus: 'Focus',
+      pillarDelivery: 'Delivery',
+      pillarWorkbench: 'Workbench',
+      pillarLibrary: 'Library',
+      pillarAgents: 'AI Agents',
+      pillarSettings: 'Settings',
+      searchPlaceholder: 'Search tickets, PRs, commands, Confluence docs...',
+      companionBtn: 'AI Companion',
+      companionTitle: 'Claude & OpenCode Companion',
+      companionSubtitle: 'Run fixes without leaving your current view',
+      companionExpandBtn: 'Open full Studio',
+      companionContextLabel: 'Injected context',
+      companionPromptPlaceholder: 'Describe the fix, Jest spec, or diff analysis...',
+      companionRunBtn: 'Run',
+      companionCopyCmdBtn: 'Copy CLI',
+      companionCopiedToast: 'CLI command copied.',
+      companionEmptyHint:
+        'Pick a quick action below or trigger Claude / OpenCode from any ticket, PR comment, or Jest failure.',
+      companionQuickPrompts: {
+        plan: 'Plan active ticket',
+        fixTests: 'Fix failing Jest specs',
+        reviewDiff: 'Audit current branch diff',
+        writePR: 'Draft PR description',
+      },
+      missionSelectorLabel: 'Switch mission',
+      activeMissionTitle: 'Active mission',
+      missionPipelineLabel: 'Ticket → PR Pipeline',
+      missionStackLabel: 'Active Monorepo Context',
+      affectedLibsLabel: 'Affected Nx libs',
+      roboHydraLabel: 'RoboHydra scenario',
+      timerStart: 'Timer',
+      timerPause: 'Pause',
+      timerLogBtn: 'Log',
+      timerLoggedToast: (minutes, key) => `Logged ${minutes} min to ${key}.`,
+      actionQueueTitle: 'Needs your attention',
+      actionQueueEmpty: 'All clear — no urgent blockers across PRs, Jest, or Git.',
+      queueFilterAll: 'All',
+      queueFilterFeedback: 'PR Feedback',
+      queueFilterReviews: 'To Review',
+      queueFilterJest: 'Jest Failures',
+      queueFilterGit: 'Git',
+      queueKindFeedback: 'PR comment',
+      queueKindReview: 'Review requested',
+      queueKindJest: 'Jest failure',
+      queueKindGit: 'Local branch',
+      openInDelivery: 'Open Delivery',
+      openInWorkbench: 'Open Workbench',
+      pulseTickets: 'Open tickets',
+      pulseInReview: 'In review',
+      pulseMyPRs: 'My PRs',
+      pulseToReview: 'To review',
+      pulseUnpushed: 'Unpushed',
+      pulseChangedFiles: 'Changed files',
+      todayTasksTab: "Today's tasks",
+      todayStandupTab: 'Daily note',
+      pinnedDocsTitle: 'Pinned docs & rules',
+      deliverySplitTab: 'Split Jira ↔ PRs',
+      deliveryJiraTab: 'Jira Board',
+      deliveryBitbucketTab: 'Pull Requests',
+      splitTicketsHeader: 'Sprint & Tickets',
+      splitPRsHeader: 'Linked Pull Requests',
+      splitFilterLinkedOnly: 'Filtered by ticket',
+      splitShowAllPRs: 'Show all PRs',
+      splitNoMatchingPRs: 'No pull requests linked to this ticket yet.',
+      splitSelectHint: 'Select any ticket on the left to focus its pull requests on the right.',
+      workbenchGitTab: 'Git & Releases',
+      workbenchNxTab: 'Nx, Jest & Coverage',
+      workbenchRoboTab: 'RoboHydra & App',
+      workbenchE2ETab: 'E2E Tests',
+      workbenchCommandsTab: 'Commands',
+      libraryNotesTab: 'Handoff & Daily Notes',
+      libraryKnowledgeTab: 'Confluence, Wiki & Agent Rules',
+      railDesignLabel: 'Design',
+      railThemeToggle: 'Light / Dark theme',
+      railLangToggle: 'Switch language',
+      railZoomReset: 'Reset zoom',
+      viewDiffBtn: 'View diff',
+      hideDiffBtn: 'Hide diff',
+      diffViewerTitle: 'Edited file diff',
+      auditDiffClaudeBtn: 'Audit (Claude)',
+      auditDiffOpenCodeBtn: 'Audit (OpenCode)',
+      openFullDiffStudioBtn: 'Full diff review',
+      e2eTitle: 'E2E Tests Studio',
+      e2eSubtitle: 'Manage, create, and play Playwright / Nx end-to-end specs wired to RoboHydra mock scenarios.',
+      e2eNewTestBtn: 'New E2E test',
+      e2eRunAllBtn: 'Run all',
+      e2eRunningBtn: 'Running...',
+      e2ePlayBtn: 'Play',
+      e2eSearchPlaceholder: 'Filter by name, spec path, tag, or Jira key...',
+      e2eFilterAll: 'All',
+      e2eFilterPassed: 'Passed',
+      e2eFilterFailed: 'Failed',
+      e2eFilterIdle: 'Ready',
+      e2eEnvLabel: 'Environment',
+      e2eEnvLocalRobo: 'Local + RoboHydra',
+      e2eEnvDev: 'DEV',
+      e2eEnvStaging: 'Staging',
+      e2eBrowserLabel: 'Browser',
+      e2eHeadedToggle: 'Headed mode',
+      e2eStatusPassed: 'Passed',
+      e2eStatusFailed: 'Failed',
+      e2eStatusRunning: 'Running',
+      e2eStatusIdle: 'Ready',
+      e2eTabSteps: 'Steps & Replay',
+      e2eTabCode: 'Spec Code',
+      e2eTabConsole: 'Console & Trace',
+      e2eSaveCodeBtn: 'Save code',
+      e2eCodeSavedToast: 'E2E spec code saved.',
+      e2eSpecCreatedToast: (name) => `E2E test "${name}" created and ready to play.`,
+      e2eSpecDeletedToast: (name) => `Deleted E2E test "${name}".`,
+      e2eRunStartedToast: (name) => `Playing E2E test: ${name}`,
+      e2eRunPassedToast: (name) => `E2E test passed: ${name}`,
+      e2eRunFailedToast: (name) => `E2E test failed: ${name}`,
+      e2eCreateTitle: 'Create an E2E test spec',
+      e2eNameLabel: 'Scenario name',
+      e2eNamePlaceholder: 'e.g. 3DS checkout with automatic retry',
+      e2eProjectLabel: 'Nx E2E project',
+      e2eFilePathLabel: 'Spec file path',
+      e2eTicketLabel: 'Linked Jira ticket',
+      e2eNoTicket: 'No linked ticket',
+      e2eScenarioLabel: 'Required RoboHydra scenario',
+      e2eTagsLabel: 'Tags (comma separated)',
+      e2eCodeLabel: 'Playwright / Spec code',
+      e2eGenerateClaudeBtn: 'Generate (Claude)',
+      e2eGenerateOpenCodeBtn: 'Generate (OpenCode)',
+      e2eCreateSubmitBtn: 'Create E2E test',
+      e2eEmptyList: 'No E2E tests match your current filters.',
+      e2eDeleteConfirm: 'Delete this E2E test',
     },
   },
 };

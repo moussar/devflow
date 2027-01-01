@@ -43,6 +43,7 @@ export function SettingsView({
 }: SettingsViewProps) {
   const s = TRANSLATIONS[lang].settings;
   const v2 = TRANSLATIONS[lang].v2;
+  const pro = TRANSLATIONS[lang].pro;
 
   const [importFeedback, setImportFeedback] = useState<{
     ok: boolean;
@@ -104,16 +105,28 @@ export function SettingsView({
               aria-pressed={designVersion === 'v2'}
               className={`px-3.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
                 designVersion === 'v2'
-                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               {v2.v2Label}
             </button>
+            <button
+              type="button"
+              onClick={() => onChangeDesignVersion('v3')}
+              aria-pressed={designVersion === 'v3'}
+              className={`px-3.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                designVersion === 'v3'
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              {pro.v3Label}
+            </button>
           </div>
         </div>
 
-        {designVersion === 'v2' && (
+        {designVersion !== 'v1' && (
           <div className="p-5 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3 min-w-0 flex-1">
               <Eye className="w-4 h-4 text-slate-400 dark:text-slate-500 mt-0.5 shrink-0" />
